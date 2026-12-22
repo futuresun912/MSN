@@ -1,6 +1,9 @@
 function test_msn()
 %TEST_MSN Run from the project root with addpath('tests'); test_msn
 test_msn_oracle();
+test_msn_predict();
+test_msn_blocks();
+test_msn_anchor();
 assert(isequal(msn_metrics([0 1 0 1],[-1 0 0 1],'classification'),[.75 .875]));
 assert(isequal(msn_metrics([1 -1],[0 0],'regression'),[1 1]));
 bad(@()msn_metrics([0 0],[0 1],'classification'),'MSN:AUC');
@@ -47,6 +50,8 @@ assert(numel(m.transform.columns)==2 && nnz(any(m.Theta,2))<=2);
 assert(isequal(pred,11*(score>=0)-3));
 bad(@()msn_fit(X,t,c),'MSN:Counts');
 bad(@()msn_fit(X,y,struct('unknown',1)),'MSN:Option');
+bad(@()msn_fit(X,y,struct('anchor',.2,'k',1)),'MSN:Anchor');
+bad(@()msn_fit(X,y,struct('support',[2 2])),'MSN:Support');
 bad(@()msn_fit(X,y,struct('edges',[1 1])),'MSN:Edges');
 bad(@()msn_fit(X,ones(7,1),c),'MSN:Classes');
 bad(@()msn_predict(m,ones(5,4)),'MSN:Width');
@@ -80,4 +85,26 @@ catch err
     return
 end
 error('Expected an error with ID %s',id);
+end
+
+function test_msn_blocks()
+%TEST_MSN_BLOCKS A single edge in the last block still participates in fusion.
+% For the 257 disjoint pairs, symmetry reduces the MSN22 objective to
+% 0.5*(u-1)^2 + 0.001*(sqrt(n)+n)*abs(u) with one nonzero feature.
+n=514;
+X=zeros(n,1024);
+X(:,1)=1;
+y=repmat([1;-1],n/2,1);
+o=struct('intercept',false,'standardize',false,'start','zero', ...
+    'edges',reshape(1:n,2,[])','lambda1',.001,'lambda2',.001,'mu',.5,'maxIter',7);
+m=msn_fit(X,y,o);
+expected=1-.001*(sqrt(n)+n);
+assert(norm(m.Theta(1,:)-expected*y',Inf)<1e-12);
+assert(nnz(m.Theta)==n && m.info.edgeCount==n/2);
+assert(max(abs(m.info.edgeNorms-2*expected))<1e-12);
+% The anchored optimum shrinks by 1+eta*n for this fixture.
+o.anchor=.1; o.accelerate=true; o.maxIter=23; o.tol=0;
+m=msn_fit(X,y,o);
+assert(norm(m.Theta(1,:)-(expected/1.1)*y',Inf)<1e-10);
+assert(m.info.gapBound<1e-10);
 end
