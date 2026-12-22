@@ -33,4 +33,21 @@ for j=1:numel(Q)
     [~,v,w]=msn_predict(m,Q(j));
     assert(abs(v-s(j))<1e-11 && norm(w-W(:,j))<1e-11);
 end
+% A single regression search can reuse an exact neighbor ordering. A new
+% feature map, row order or query matrix must invalidate the saved list.
+memo=containers.Map('KeyType','char','ValueType','any');
+X=[(1:60)',cos(1:60)'];
+y=sin(X(:,1));
+Q=X(1:8,:);
+local=struct('start','local','maxIter',3,'neighbors',2,'localSize',10);
+m=msn_fit(X,y,local,memo);
+msn_predict(m,Q,memo);
+for map={'linear','logscale'}
+    o=struct('start','ridge','maxIter',4,'neighbors',2,'map',map{1});
+    a=msn_fit(X,y,o,memo); b=msn_fit(X,y,o);
+    assert(isequal(a.Theta,b.Theta) && isequal(a.bias,b.bias));
+    assert(isequal(msn_predict(a,Q,memo),msn_predict(b,Q)));
+    assert(isequal(msn_predict(a,flipud(Q),memo),msn_predict(b,flipud(Q))));
+    X=flipud(X);
+end
 end
