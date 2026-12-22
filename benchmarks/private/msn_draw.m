@@ -1,0 +1,31 @@
+function [X,y,group,V,v,T,t,truth,edges,weights]=msn_draw(seed)
+%MSN_DRAW Reconstructed Section 7.1 problem. Caller restores RNG state.
+rng(double(seed),'twister');
+% Reading Fig. 3(a) from top to bottom, active blocks overlap by two
+% coordinates. The overlapping coefficients are exactly shared.
+weights = zeros(15,3);
+draw = randn(11,1);
+for g = 1:3
+    active = (3*g):(3*g+4);
+    weights(active,g) = draw(active-2);
+end
+[X,y,group] = sample(weights,15);
+[V,v] = sample(weights,20);
+[T,t] = sample(weights,20);
+truth = weights(:,group);
+assert(nnz(truth)==225 && nnz(any(truth,2))==11);
+[a,b] = find(triu(group==group',1));
+links = [a b];
+assert(size(links,1)==315);
+% Remove exactly 40% of the undirected links, without replacement.
+edges = links(randperm(size(links,1),189),:);
+end
+
+function [X,y,group] = sample(weights,perGroup)
+n = perGroup*size(weights,2);
+group = reshape(repmat(1:size(weights,2),perGroup,1),[],1);
+group = group(randperm(n));
+X = randn(n,size(weights,1));
+% Interpret N(0, 0.01) as variance 0.01.
+y = sum(X.*weights(:,group)',2)+.1*randn(n,1);
+end
