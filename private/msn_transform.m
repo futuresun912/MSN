@@ -1,0 +1,49 @@
+function [Z,t]=msn_transform(X,t,y,o)
+% Fit the feature map once, then reuse only training statistics.
+fit=nargin>2;
+if fit
+    t=struct('map',o.map,'columns',1:size(X,2),'width',size(X,2));
+end
+if size(X,2)~=t.width, error('MSN:Width','Feature counts must agree.'); end
+X=double(X);
+text=any(strcmp(t.map,{'tfidf','binary','logcount'}));
+if text
+    if any(nonzeros(X)<0), error('MSN:Counts','Text transforms require nonnegative inputs.'); end
+    if fit
+        df=full(sum(X>0,1));
+        t.weight=log((1+size(X,1))./(df+1))+1;
+        if strcmp(t.map,'logcount'), t.weight=ones(size(df)); end
+        if isfinite(o.maxFeatures) && o.maxFeatures<size(X,2)
+            % Training-only contrast, damped for rare terms.
+            score=abs(full((y-mean(y))'*(X>0)))./sqrt(df+4);
+            [~,idx]=sort(score,'descend');
+            t.columns=sort(idx(1:o.maxFeatures));
+        end
+    end
+    Z=X(:,t.columns);
+    if strcmp(t.map,'binary'), Z=double(Z>0); else, Z=log1p(full(Z)); end
+    Z=full(Z).*t.weight(t.columns);
+    Z=4*Z./max(sqrt(sum(Z.^2,2)),eps);
+else
+    if fit && o.maxFeatures<size(X,2)
+        score=abs(full((y-mean(y))'*X))./max(full(std(X,0,1)),eps);
+        [~,idx]=sort(score,'descend');
+        t.columns=sort(idx(1:o.maxFeatures));
+    end
+    Z=full(X(:,t.columns));
+    if strcmp(t.map,'logscale')
+        if fit, t.unit=max(median(abs(Z),1),eps); end
+        Z=asinh(Z./t.unit);
+    end
+end
+if fit
+    t.center=zeros(1,size(Z,2)); t.scale=ones(1,size(Z,2));
+    if o.standardize && ~text
+        if o.intercept, t.center=mean(Z,1); end
+        t.scale=std(Z,0,1);
+        t.scale(t.scale<eps)=1;
+    end
+end
+Z=(Z-t.center)./t.scale;
+if any(~isfinite(Z(:))), error('MSN:Scale','Nonfinite transformed values.'); end
+end
