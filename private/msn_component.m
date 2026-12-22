@@ -21,5 +21,9 @@ else
 end
 if nargout>2, initial=W; end
 if o.intercept, Z=[Z,ones(n,1)]; end
-[W,info]=msn_solve(Z',y',W,edges,o);
+if isempty(o.lambdaGrid)
+    [W,info]=msn_solve(Z',y',W,edges,o);
+else
+    [W,info]=msn_penalty_path(Z',y',W,edges,o);
+end
 end

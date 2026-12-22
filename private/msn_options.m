@@ -4,7 +4,7 @@ o=struct('task','regression','k',2,'p',2,'lambda1',1e-3,'lambda2',1e-3, ...
     'maxIter',500,'minIter',5,'tol',1e-4,'epsilon',1e-6,'reweightEvery',10, ...
     'ridge',1,'start','ridge','edges',[],'map','linear','maxFeatures',Inf, ...
     'localSize',48,'bandwidth',1,'weberTol',1e-6,'weberIter',100,'partitions',1,'anchor',0,'gapTol',1e-4,'support',[], ...
-    'fixedAlpha','none','sparseTheta',false,'accelerate',false,'coarseIter',0);
+    'fixedAlpha','none','sparseTheta',false,'accelerate',false,'coarseIter',0,'coarseGraph','triangles','lambdaGrid',[]);
 if ~isstruct(opts) || ~isscalar(opts), error('MSN:Option','Options must be one struct.'); end
 names=fieldnames(opts);
 for i=1:numel(names)
@@ -13,6 +13,7 @@ for i=1:numel(names)
     o.(key)=opts.(key);
 end
 o.task=validatestring(o.task,{'classification','regression'});
+o.coarseGraph=validatestring(o.coarseGraph,{'triangles','diffusion'});
 o.map=validatestring(o.map,{'linear','tfidf','logcount','binary','logscale'});
 o.start=validatestring(o.start,{'ridge','local','tangent','components','pooled','zero'});
 for v={'neighbors','maxIter','minIter','weberIter','localSize','partitions','reweightEvery'}
@@ -35,6 +36,13 @@ validateattributes(o.coarseIter,{'numeric'},{'real','finite','scalar','nonnegati
 if o.coarseIter>0 && ~(o.k==1 && o.p==1 && strcmp(o.task,'regression') && ...
         o.partitions==1 && o.mu>0)
     error('MSN:Coarse','Use graph regression with k=p=1, mu>0 and a single partition.');
+end
+if ~isempty(o.lambdaGrid)
+    validateattributes(o.lambdaGrid,{'numeric'},{'real','finite','positive','vector'});
+    if o.k~=1 || o.p~=1 || ~strcmp(o.task,'regression') || o.partitions~=1
+        error('MSN:Path','lambdaGrid requires single-partition MSN11 regression.');
+    end
+    o.lambdaGrid=unique(full(double(o.lambdaGrid(:)')),'stable');
 end
 o.fixedAlpha=validatestring(o.fixedAlpha,{'none','edges','rows','both'});
 if ~strcmp(o.fixedAlpha,'none') && (o.anchor~=0 || o.k~=2 || o.p~=2)
