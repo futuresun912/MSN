@@ -41,6 +41,7 @@ jobs:
           python -m pip install numpy==2.3.5 scipy==1.17.0
           python benchmarks/fetch_data.py --out data --cache raw
           python benchmarks/make_splits.py --data data
+          python benchmarks/prepare_calibration.py data data-fresh
       - uses: matlab-actions/run-command@v3
         with:
           startup-options: -singleCompThread
@@ -63,9 +64,17 @@ jobs:
             s=msn_sparse_study(49001:49030,design{1},['sparse-' design{1} '.csv']);
             fprintf(['MSN_SPARSE,' design{1} repmat(',%.13g',1,size(s,2)) '\n'],s');
             end;
+            for design={'masked','noisy','weak','moderate','strong','subtle','near','mixed','opposite'},
+            a=msn_adaptive_study(56001:56050,design{1},['adaptive-' design{1} '.csv']);
+            assert(isequal(size(a),[100 31]));
+            fprintf(['MSN_ADAPT,' design{1} repmat(',%.12g',1,size(a,2)) '\n'],a');
+            end;
             f=msn_full_width('data','full-width.csv');
             fprintf(['MSN_WIDTH' repmat(',%.13g',1,size(f,2)) '\n'],f');
             msn_controls('data','colon',1,'colon-controls.csv');
+            r=msn_calibration_study('data','calibration-original.csv');
+            s=msn_calibration_study('data-fresh','calibration-fresh.csv');
+            assert(isequal(size(r),size(s),[30 20]));
             disp('MSN_PROFILE classic');
             run_msn('data','logs','split');
             disp('MSN_PROFILE anchored');
@@ -89,6 +98,8 @@ jobs:
             graph-*.csv
             balance-*.csv
             sparse-*.csv
+            adaptive-*.csv
+            calibration-*.csv
             full-width.csv
             colon-controls.csv
             results-compact/*.csv
