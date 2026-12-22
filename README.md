@@ -51,7 +51,11 @@ See [the graph recovery study](benchmarks/graph.md) for the API, size limits, ab
 
 When training links may be wrong, try `coarseGraph='diffusion'` with a positive coarse budget. The optional `lambdaGrid` scores penalized fits using training data alone. For regression, `c=msn_calibrate(m,V,v)` uses separate validation rows to choose how much to rely on local predictions. The original model stays unchanged. See [paired experiments and tradeoffs](benchmarks/balance.md) for when these options help, how to measure lost signals and why a mean-coefficient control matters.
 
+For explicit local zeros and same-feature sharing, compare `coarseSearch='independent'` and `coarseSearch='shared'`. Use `coarseSearch='joint'` to test the original penalty on a connected block graph without searching for additional equalities. See [local sparsity and false-sharing controls](benchmarks/sparsity.md) for the assumptions, diagnostics and examples.
+
 ## Choosing a solver
+
+For full-width unanchored MSN22 on a small connected graph, `consensus=true` tests whether all sample models can coincide. A feasible dual lower bound must certify the candidate before it can replace the ordinary solve. The [full-width Colon experiment](benchmarks/consensus.md) separates global sparsity from local structure and measures both objective and predictive accuracy.
 
 The default `classic` benchmark keeps the previous objective, candidate grid and iteration caps. It remains available for comparisons with [commit 40c7177](https://github.com/futuresun912/MSN/tree/40c7177d26024e31b8f254b082d40fa374d2a9d5). Large edge arrays now use blocks of whole edges, and nearest-neighbor search uses partial selection where possible. Weber inference stops processing finished queries in batches.
 
@@ -63,7 +67,7 @@ o = struct('anchor',0.1,'gapTol',1e-4,'maxIter',200);
 disp([m.info.converged, m.info.relativeGapBound])
 ~~~
 
-- With `anchor=0`, the original stopping rule is unchanged and gap fields are NaN. A positive value requires `k=p=2`. Check `model.info.objectiveStable` separately from `model.info.converged`, which also requires the gap test when anchoring is enabled.
+- With `anchor=0`, the original stopping rule is unchanged and gap fields are NaN unless a consensus candidate is certified. A positive value requires `k=p=2`. Check `model.info.objectiveStable` separately from `model.info.converged`, which also requires the gap test when anchoring is enabled.
 - Use `o.support=[1 3 5]` to restrict a fit to those input features. The initializer, preprocessing and graph are rebuilt in that subspace. Pass the original width to `msn_predict`. Excluded coordinates cannot affect the result. Set `o.sparseTheta=true` to store the coefficient matrix in sparse format when screening removes most columns.
 - See [the optimization bound and validation protocol](benchmarks/anchored.md). Use a separate output directory for each profile. Each run reports both metrics from a single selected model.
 
