@@ -53,7 +53,7 @@ for seed=double(reshape(seeds,1,[]))
         if v==5, m=msn_refit(m,y); end
         elapsed=toc(clockFit);
         f=m.info; w=m.Theta;
-        score=msn_graph_scores(w,truth,g,E,false);
+        [score,ties]=msn_graph_scores(w,truth,g,E,false);
         if factor~=1
             % With no positive truth, use false ties instead of sharing F1.
             score([4 11])=NaN;
@@ -74,7 +74,7 @@ for seed=double(reshape(seeds,1,[]))
         end
         r=r+1;
         rows(r,:)=[seed v m.options.lambda1 m.options.lambda2 score metrics opt ...
-            ties(w,truth,g,E) elapsed];
+            ties(1:4) elapsed];
     end
 end
 missing=false(size(rows));
@@ -90,17 +90,4 @@ if ~isempty(file)
         fprintf(f,',%.17g',rows(j,3:end)); fprintf(f,'\n');
     end
 end
-end
-
-function result=ties(W,T,g,E)
-% Comparable coordinates are truly nonzero on both sides of an unseen
-% cross-group pair. Exact matches must be between distinct whole models.
-g=g(:); E=sort(E,2);
-pairs=triu(g~=g',1);
-pairs(sub2ind(size(pairs),E(:,1),E(:,2)))=false;
-[a,b]=find(pairs);
-eligible=T(:,a)~=0 & T(:,b)~=0;
-target=eligible & T(:,a)==T(:,b);
-tied=W(:,a)~=0 & W(:,a)==W(:,b) & any(W(:,a)~=W(:,b),1);
-result=[nnz(eligible) nnz(tied & eligible & ~target) nnz(tied & target) nnz(tied)];
 end
