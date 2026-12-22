@@ -55,6 +55,10 @@ jobs:
             g=msn_graph_recovery(seeds,design{1},['graph-' design{1} '.csv']);
             fprintf(['MSN_GRAPH,' design{1} repmat(',%.13g',1,size(g,2)) '\n'],g');
             end;
+            for design={'masked','noisy','separated'},
+            b=msn_balance(41001:41030,design{1},['balance-' design{1} '.csv']);
+            fprintf(['MSN_BALANCE,' design{1} repmat(',%.13g',1,size(b,2)) '\n'],b');
+            end;
             msn_controls('data','colon',1,'colon-controls.csv');
             disp('MSN_PROFILE classic');
             run_msn('data','logs','split');
@@ -63,8 +67,10 @@ jobs:
             run_msn('data','logs-anchored','grouped',{'parkinsons'},'anchored');
             disp('MSN_PROFILE compact');
             run_msn('data','logs-compact','split',{},'compact');
+            run_msn('data','logs-compact','grouped',{'parkinsons'},'compact');
       - run: |
           python benchmarks/summarize.py --plan split --logs logs-compact --out results-compact
+          python benchmarks/summarize.py --plan grouped --logs logs-compact --out results-compact-patients --allow-partial
           python benchmarks/summarize.py --plan split
           python benchmarks/summarize.py --plan split --logs logs-anchored --out results-anchored
           python benchmarks/summarize.py --plan grouped --logs logs-anchored --out results-patients --allow-partial
@@ -75,8 +81,10 @@ jobs:
             recovery.csv
             mechanism.csv
             graph-*.csv
+            balance-*.csv
             colon-controls.csv
             results-compact/*.csv
+            results-compact-patients/*.csv
             logs-compact/*.log
             results/*.csv
             logs/*.log
