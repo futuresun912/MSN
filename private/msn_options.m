@@ -4,7 +4,7 @@ o=struct('task','regression','k',2,'p',2,'lambda1',1e-3,'lambda2',1e-3, ...
     'maxIter',500,'minIter',5,'tol',1e-4,'epsilon',1e-6,'reweightEvery',10, ...
     'ridge',1,'start','ridge','edges',[],'map','linear','maxFeatures',Inf, ...
     'localSize',48,'bandwidth',1,'weberTol',1e-6,'weberIter',100,'partitions',1,'anchor',0,'gapTol',1e-4,'support',[], ...
-    'sparseTheta',false,'accelerate',false);
+    'fixedAlpha','none','sparseTheta',false,'accelerate',false);
 if ~isstruct(opts) || ~isscalar(opts), error('MSN:Option','Options must be one struct.'); end
 names=fieldnames(opts);
 for i=1:numel(names)
@@ -14,7 +14,7 @@ for i=1:numel(names)
 end
 o.task=validatestring(o.task,{'classification','regression'});
 o.map=validatestring(o.map,{'linear','tfidf','logcount','binary','logscale'});
-o.start=validatestring(o.start,{'ridge','local','tangent','components','zero'});
+o.start=validatestring(o.start,{'ridge','local','tangent','components','pooled','zero'});
 for v={'neighbors','maxIter','minIter','weberIter','localSize','partitions','reweightEvery'}
     validateattributes(o.(v{1}),{'numeric'},{'scalar','real','finite','integer','positive'});
 end
@@ -30,6 +30,10 @@ validateattributes(o.anchor,{'numeric'},{'real','finite','scalar','nonnegative'}
 validateattributes(o.gapTol,{'numeric'},{'real','finite','scalar','nonnegative'});
 if o.anchor>0 && ~(o.k==2 && o.p==2)
     error('MSN:Anchor','The anchored objective requires MSN22.');
+end
+o.fixedAlpha=validatestring(o.fixedAlpha,{'none','edges','rows','both'});
+if ~strcmp(o.fixedAlpha,'none') && (o.anchor~=0 || o.k~=2 || o.p~=2)
+    error('MSN:FixedAlpha','Scale ablations require unanchored MSN22.');
 end
 validateattributes(o.tol,{'numeric'},{'real','finite','scalar','nonnegative'});
 validateattributes(o.maxFeatures,{'numeric'},{'real','scalar','positive'});

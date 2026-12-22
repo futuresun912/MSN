@@ -1,10 +1,24 @@
-function [id,dist2] = msn_neighbors(X,Q,k,excludeSelf)
+function [id,dist2] = msn_neighbors(X,Q,k,excludeSelf,cache)
 % Exact Euclidean neighbors with deterministic index ties, in query blocks.
 n=size(X,1);
 m=size(Q,1);
 k=min(k,n-double(excludeSelf));
+% At most one training and one validation search per current feature map.
+% Never reuse an index on different row values, order or support.
+memo=nargin>=5 && isa(cache,'containers.Map');
+if memo
+    if excludeSelf, key='train'; else, key='query'; end
+    if isKey(cache,key)
+        c=cache(key);
+        if size(c.id,2)>=k && isequal(X,c.X) && isequal(Q,c.Q)
+            id=c.id(:,1:k);
+            if nargout>1, dist2=c.dist2(:,1:k); end
+            return
+        end
+    end
+end
 id=zeros(m,k);
-if nargout>1, dist2=zeros(m,k); end
+if nargout>1 || memo, dist2=zeros(m,k); end
 if k==0, return; end
 trainNorm=full(sum(X.^2,2))';
 block=max(1,min(512,floor(2^21/n)));
@@ -39,6 +53,9 @@ for first=1:block:m
         [vals,idx]=sort(D,2,'ascend');
     end
     id(rows,:)=idx(:,1:k);
-    if nargout>1, dist2(rows,:)=vals(:,1:k); end
+    if nargout>1 || memo, dist2(rows,:)=vals(:,1:k); end
+end
+if memo
+    cache(key)=struct('X',X,'Q',Q,'id',id,'dist2',dist2);
 end
 end

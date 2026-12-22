@@ -18,6 +18,12 @@ a=(o.p*o.lambda2/(o.k*o.lambda1))^(1/(o.k+o.p));
 gamma=o.lambda1*a^o.k+o.lambda2/a^o.p;
 edgeCost=gamma*o.mu*mult;
 rowCost=gamma*(1-o.mu);
+% Eq. (19) with a scale fixed to one leaves a quadratic penalty.
+% Omit the constant lambda1 term for fixed scales throughout the trace.
+fixedEdges=any(strcmp(o.fixedAlpha,{'edges','both'}));
+fixedRows=any(strcmp(o.fixedAlpha,{'rows','both'}));
+if fixedEdges, edgeCost=o.lambda2*o.mu*mult; end
+if fixedRows, rowCost=o.lambda2*(1-o.mu); end
 % Diagonal dual steps avoid slowing every edge down for a single hub.
 % sum_e sigma_e ||v_i-v_j||^2 <= 2 max_i sum_{e~i} sigma_e ||v||^2
 % Initially this is bounded by .45/tau ||v||^2 with tau*L <= 1.
@@ -32,6 +38,11 @@ if eta>0, W0=W; end
 degree=full(sum(abs(B),2));
 edgeDegree=reshape(max(degree(edges(:,1)),degree(edges(:,2))),1,[]);
 sigma=.225./(tau*edgeDegree);
+if fixedEdges
+    % prox of the conjugate of c*||z||^2, accounting for edge multiplicity.
+    % An empty graph produces an empty factor.
+    dualShrink=2*edgeCost./(2*edgeCost+sigma);
+end
 Bt=B';
 % Work on whole edges, never splitting the coefficient vector that defines
 % a dual ball. A block contains up to two MiB of doubles for most inputs.
@@ -68,7 +79,11 @@ for it=1:o.maxIter
     % For r<1, linearize the concave outer power with a finite slope at zero.
     if it==1 || (r<1 && mod(it-1,o.reweightEvery)==0)
         rowWeight=rowCost*r*(rows+o.epsilon).^(r-1);
-        bound=edgeCost.*(r*(links+o.epsilon).^(r-1));
+        if fixedEdges
+            bound=dualShrink;
+        else
+            bound=edgeCost.*(r*(links+o.epsilon).^(r-1));
+        end
     end
     V=W-tau*(X.*res+U*Bt);
     if eta>0
@@ -86,7 +101,9 @@ for it=1:o.maxIter
     end
     if rowCost>0
         T=V(1:features,:);
-        if o.p==2
+        if fixedRows
+            V(1:features,:)=T/(1+2*step*rowCost);
+        elseif o.p==2
             V(1:features,:)=T.*max(0,1-step*rowWeight./max(sqrt(sum(T.^2,2)),realmin));
         else
             V(1:features,:)=sign(T).*max(0,abs(T)-step*rowWeight);
@@ -138,7 +155,7 @@ end
 info=struct('objective',trace(1:it+1),'iterations',it,'converged',stopped, ...
     'relativeChange',change,'objectiveStable',stable, ...
     'anchorWeight',eta,'gapBound',gap,'relativeGapBound',relGap, ...
-    'edgeCount',m,'edgeMultiplicity',sum(mult), ...
+    'edgeCount',m,'edgeMultiplicity',sum(mult),'edges',edges,'multiplicity',mult, ...
     'gamma',gamma,'power',r,'rowNorms',rows,'edgeNorms',links);
     function dual=start_dual(diff,mag,cost)
         % A support point of the dual ball when the edge is nonzero.
@@ -160,7 +177,9 @@ info=struct('objective',trace(1:it+1),'iterations',it,'converged',stopped, ...
         boundValue=edgeSlack+rowSlack+sum(R(:).^2)/(2*eta);
     end
     function out=project(P,limit)
-        if o.p==2
+        if fixedEdges
+            out=P.*limit;
+        elseif o.p==2
             out=P.*min(1,limit./max(sqrt(sum(P.^2,1)),realmin));
         else
             out=max(-limit,min(limit,P));
@@ -189,7 +208,10 @@ info=struct('objective',trace(1:it+1),'iterations',it,'converged',stopped, ...
             row=sum(abs(A(1:features,:)),2);
         end
         if r==1
-            objective=loss+rowCost*sum(row)+sum(edgeCost.*edge);
+            rowTerm=row;
+            if fixedRows, rowTerm=row.^2; end
+            if fixedEdges, edge=edge.^2; end
+            objective=loss+rowCost*sum(rowTerm)+sum(edgeCost.*edge);
         else
             objective=loss+rowCost*sum((row+o.epsilon).^r-o.epsilon^r) ...
                 +sum(edgeCost.*((edge+o.epsilon).^r-o.epsilon^r));

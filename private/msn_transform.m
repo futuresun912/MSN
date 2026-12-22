@@ -32,8 +32,17 @@ if text
 else
     if fit && o.maxFeatures<size(X,2)
         score=abs(full((y-mean(y))'*X))./max(full(std(X,0,1)),eps);
-        [~,idx]=sort(score,'descend');
-        t.columns=sort(idx(1:o.maxFeatures));
+        % Resolve numerical ties at the cutoff by original column index.
+        % Dot products on discrete features can differ by a few ulps.
+        [ranked,idx]=sort(score,'descend');
+        cut=ranked(o.maxFeatures);
+        if ~isfinite(ranked(1))
+            error('MSN:Scale','Nonfinite screening score. Rescale the input.');
+        end
+        delta=32*eps(cut);
+        higher=idx(ranked-cut>delta);
+        tied=find(abs(score-cut)<=delta);
+        t.columns=sort([higher,tied(1:o.maxFeatures-numel(higher))]);
     end
     Z=full(X(:,t.columns));
     if strcmp(t.map,'logscale')

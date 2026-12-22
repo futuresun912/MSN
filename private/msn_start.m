@@ -1,4 +1,4 @@
-function W=msn_start(X,y,o,id,dist2)
+function W=msn_start(X,y,o,id,dist2,singleRidge)
 % Ridge with an unpenalized constant. Select primal or dual factorization.
 [n,d]=size(X);
 if strcmp(o.start,'zero')
@@ -26,7 +26,9 @@ elseif strcmp(o.start,'local')
         W(:,i)=solve(X(ix,:),y(ix),weight',o);
     end
 else
-    W=repmat(solve(X,y,ones(n,1),o),1,n);
+    W=solve(X,y,ones(n,1),o);
+    % The global residual correction needs a single coefficient vector.
+    if nargin<6 || ~singleRidge, W=repmat(W,1,n); end
 end
 end
 function w=solve(X,y,s,o)

@@ -1,10 +1,11 @@
-function [W,info,initial]=msn_component(Z,y,o)
+function [W,info,initial]=msn_component(Z,y,o,cache)
+if nargin<4, cache=[]; end
 n=size(Z,1);
 explicit=~isempty(o.edges) || isequal(size(o.edges),[0 2]);
 k=0;
 if ~explicit && o.mu>0, k=o.neighbors; end
 if strcmp(o.start,'local'), k=max(k,o.localSize-1); end
-[id,dist]=msn_neighbors(Z,Z,k,true);
+[id,dist]=msn_neighbors(Z,Z,k,true,cache);
 if explicit
     edges=double(o.edges);
 else
@@ -13,7 +14,7 @@ else
     edges=[repmat((1:n)',h,1),nn(:)];
 end
 local=min(o.localSize-1,size(id,2));
-if strcmp(o.start,'components')
+if any(strcmp(o.start,{'components','pooled'}))
     W=msn_connected(Z,y,o);
 else
     W=msn_start(Z,y,o,id(:,1:local),dist(:,1:local));
