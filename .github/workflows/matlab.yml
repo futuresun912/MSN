@@ -44,12 +44,24 @@ jobs:
       - uses: matlab-actions/run-command@v3
         with:
           startup-options: -singleCompThread
-          command: addpath('benchmarks'); run_msn('data','logs','split');
-      - run: python benchmarks/summarize.py --plan split
+          command: >-
+            addpath('benchmarks');
+            disp('MSN_PROFILE classic');
+            run_msn('data','logs','split');
+            disp('MSN_PROFILE anchored');
+            run_msn('data','logs-anchored','split',{},'anchored');
+            run_msn('data','logs-anchored','grouped',{'parkinsons'},'anchored');
+      - run: |
+          python benchmarks/summarize.py --plan split
+          python benchmarks/summarize.py --plan split --logs logs-anchored --out results-anchored
+          python benchmarks/summarize.py --plan grouped --logs logs-anchored --out results-patients --allow-partial
       - uses: actions/upload-artifact@v4
         with:
           name: matlab-msn22
           path: |
             results/*.csv
             logs/*.log
+            results-anchored/*.csv
+            results-patients/*.csv
+            logs-anchored/*.log
           if-no-files-found: error
