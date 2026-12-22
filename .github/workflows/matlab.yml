@@ -46,12 +46,19 @@ jobs:
           startup-options: -singleCompThread
           command: >-
             addpath('benchmarks');
+            a=msn_recovery([1 23 347 811 1559],'recovery.csv');
+            b=msn_mechanism(21001:21020,'mechanism.csv');
+            assert(all(isfinite([a(:); b(:)])));
+            msn_controls('data','colon',1,'colon-controls.csv');
             disp('MSN_PROFILE classic');
             run_msn('data','logs','split');
             disp('MSN_PROFILE anchored');
             run_msn('data','logs-anchored','split',{},'anchored');
             run_msn('data','logs-anchored','grouped',{'parkinsons'},'anchored');
+            disp('MSN_PROFILE compact');
+            run_msn('data','logs-compact','split',{},'compact');
       - run: |
+          python benchmarks/summarize.py --plan split --logs logs-compact --out results-compact
           python benchmarks/summarize.py --plan split
           python benchmarks/summarize.py --plan split --logs logs-anchored --out results-anchored
           python benchmarks/summarize.py --plan grouped --logs logs-anchored --out results-patients --allow-partial
@@ -59,6 +66,11 @@ jobs:
         with:
           name: matlab-msn22
           path: |
+            recovery.csv
+            mechanism.csv
+            colon-controls.csv
+            results-compact/*.csv
+            logs-compact/*.log
             results/*.csv
             logs/*.log
             results-anchored/*.csv
