@@ -49,6 +49,12 @@ jobs:
             a=msn_recovery([1 23 347 811 1559],'recovery.csv');
             b=msn_mechanism(21001:21020,'mechanism.csv');
             assert(all(isfinite([a(:); b(:)])));
+            for design={'masked','bridged','orthogonal'},
+            seeds=34001:34030;
+            if strcmp(design{1},'orthogonal'), seeds=33001:33030; end;
+            g=msn_graph_recovery(seeds,design{1},['graph-' design{1} '.csv']);
+            fprintf(['MSN_GRAPH,' design{1} repmat(',%.13g',1,size(g,2)) '\n'],g');
+            end;
             msn_controls('data','colon',1,'colon-controls.csv');
             disp('MSN_PROFILE classic');
             run_msn('data','logs','split');
@@ -68,6 +74,7 @@ jobs:
           path: |
             recovery.csv
             mechanism.csv
+            graph-*.csv
             colon-controls.csv
             results-compact/*.csv
             logs-compact/*.log
