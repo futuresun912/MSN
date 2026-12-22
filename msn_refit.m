@@ -94,6 +94,8 @@ end
 U=full(reshape(B*b,d,h));
 T=U(:,id);
 out=m;
+% A validation weight belongs to the old coefficient matrix.
+if isfield(out,'calibration'), out=rmfield(out,'calibration'); end
 if o.sparseTheta, T=sparse(T); end
 out.Theta(cols,:)=T;
 diagnostics=struct('allowCut',logical(cut),'allowSharing',logical(share),'component',id,'groups',h, ...

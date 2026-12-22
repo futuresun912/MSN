@@ -49,6 +49,8 @@ For MSN11, set `coarseIter=160` to try a block update starting at zero after the
 
 See [the graph recovery study](benchmarks/graph.md) for the API, size limits, ablations and timings. Across 30 new masked-graph draws in Octave, the block update raised entry F1 from 0.5064 to 0.6205 at fixed penalties and a matched unrestricted budget. The separate refit reached 0.9330. On that graph a control using connected components alone matched the refit. The connected-graph checks help distinguish the two.
 
+When training links may be wrong, try `coarseGraph='diffusion'` with a positive coarse budget. The optional `lambdaGrid` scores penalized fits using training data alone. For regression, `c=msn_calibrate(m,V,v)` uses separate validation rows to choose how much to rely on local predictions. The original model stays unchanged. See [paired experiments and tradeoffs](benchmarks/balance.md) for when these options help, how to measure lost signals and why a mean-coefficient control matters.
+
 ## Choosing a solver
 
 The default `classic` benchmark keeps the previous objective, candidate grid and iteration caps. It remains available for comparisons with [commit 40c7177](https://github.com/futuresun912/MSN/tree/40c7177d26024e31b8f254b082d40fa374d2a9d5). Large edge arrays now use blocks of whole edges, and nearest-neighbor search uses partial selection where possible. Weber inference stops processing finished queries in batches.

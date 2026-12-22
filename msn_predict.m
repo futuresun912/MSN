@@ -2,21 +2,64 @@ function [pred,score,local]=msn_predict(model,X,cache)
 %MSN_PREDICT Equal-weight K-neighbor Weber inference (paper Section 4.3).
 % score is the raw margin or regression output. The optional third output
 % holds local coefficients in selected feature order, with bias if used.
+% For a calibrated regression model these outputs include validation shrinkage.
 % The optional lookup cache belongs to one invocation of msn_select.
 if nargin<3, cache=[]; end
 validateattributes(X,{'numeric','logical'},{'real','finite','2d'});
 Z=msn_transform(X,model.transform);
 o=model.options;
-id=msn_neighbors(model.training,Z,o.neighbors,false,cache);
+weight=1;
+if isfield(model,'calibration'), weight=model.calibration.localWeight; end
+n=size(model.training,1);
+k=min(n,o.neighbors);
+% Every query has the same multiset when k includes all training rows.
+% Preserve the neighbor search's overflow check for extreme inputs.
+allRows=k==n && ~isempty(Z) && isempty(model.classes);
+if allRows
+    limit=sqrt(realmax/size(Z,2))/3;
+    allRows=max(abs(Z(:)))<limit && max(abs(model.training(:)))<limit;
+end
+if ~allRows && weight>0, id=msn_neighbors(model.training,Z,k,false,cache); end
 T=full(model.Theta(model.transform.columns,:));
 if o.intercept
     T=[T;model.bias'];
     Z=[Z,ones(size(Z,1),1)];
 end
 score=Z*model.globalW;
+% The global residual term is common to both endpoints. The third
+% output continues to exclude this correction.
+if weight<1
+    center=mean(T,2);
+    pooled=score+Z*center;
+    if weight==0
+        score=pooled;
+        pred=score;
+        if nargout>2, local=repmat(center,1,size(Z,1)); end
+        return
+    end
+end
 if nargout>2, local=zeros(size(T,1),size(Z,1)); end
-k=size(id,2);
-if k<=32 && k>1
+fold=false;
+if ~allRows && k>=3 && size(Z,1)>=8 && isempty(model.classes) && numel(T)<=2^21
+    % A prefix of 17 distinct sites rules out the compressed path.
+    if n<=17 || size(unique(T(:,1:17)','rows'),1)<=16
+        [S,~,group]=unique(T','rows');
+        fold=size(S,1)<=16 && size(S,1)<n;
+    end
+end
+if allRows
+    w=median_point(T,o.weberTol,o.weberIter);
+    score=score+Z*w;
+    if nargout>2, local=repmat(w,1,size(Z,1)); end
+elseif fold
+    span=max(1,min(256,floor(2^18/numel(S))));
+    for first=1:span:size(Z,1)
+        rows=first:min(first+span-1,size(Z,1));
+        W=fused_median(S',group,id(rows,:),o);
+        score(rows)=score(rows)+sum(Z(rows,:).*W',2);
+        if nargout>2, local(:,rows)=W; end
+    end
+elseif k<=32 && k>1
     % Batch small Weber problems using centered neighbor Gram matrices.
     for first=1:256:size(Z,1)
         rows=first:min(first+255,size(Z,1));
@@ -32,6 +75,10 @@ else
         score(i)=score(i)+Z(i,:)*w;
         if nargout>2, local(:,i)=w; end
     end
+end
+if weight<1
+    score=weight*score+(1-weight)*pooled;
+    if nargout>2, local=weight*local+(1-weight)*center; end
 end
 if isempty(model.classes)
     pred=score;
@@ -115,4 +162,51 @@ for j=1:m
         W(:,j)=A*w(:,j);
     end
 end
+end
+
+function W=fused_median(S,group,id,o)
+% Squared distances are used only in the neighbor search. At inference,
+% an exact repeated site contributes its multiplicity to the Weber sum.
+[d,h]=size(S);
+[m,k]=size(id);
+hist=full(sparse(repmat((1:m)',k,1),group(id(:)),1,m,h));
+[count,~,back]=unique(hist,'rows');
+C=count';
+p=size(C,2);
+% Center each distinct neighborhood independently. Ignore sites with
+% zero mass even in the convergence scale and coincident-site check.
+offset=(S*C)/k;
+A=S-reshape(offset,d,1,p);
+A=reshape(A,d,h*p);
+A(:,C(:)==0)=0;
+A=reshape(A,d,h,p);
+Y=zeros(d,p);
+scale=max(sqrt(reshape(sum(A.^2,1),h,p)),[],1);
+site=8*eps(scale);
+tol=o.weberTol*scale;
+done=scale==0;
+for i=1:o.weberIter
+    if all(done), break; end
+    R=A-reshape(Y,d,1,p);
+    dist=sqrt(reshape(sum(R.^2,1),h,p));
+    hit=dist<=site;
+    dist(hit)=Inf;
+    weight=C./dist;
+    % Modified Weiszfeld rule at a site. If every site coincides with
+    % the iterate, the step is zero and the point already minimizes.
+    den=sum(weight,1);
+    den(den==0)=1;
+    force=reshape(sum(R.*reshape(weight,1,h,p),2),d,p);
+    if any(hit(:))
+        mass=sum(C.*hit,1);
+        normF=sqrt(sum(force.^2,1));
+        force=force.*max(0,1-mass./max(normF,realmin));
+    end
+    step=force./den;
+    step(:,done)=0;
+    Y=Y+step;
+    done=done | sqrt(sum(step.^2,1))<=tol;
+end
+W=offset+Y;
+W=W(:,back);
 end
