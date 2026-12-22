@@ -3,7 +3,7 @@ o=struct('task','regression','k',2,'p',2,'lambda1',1e-3,'lambda2',1e-3, ...
     'mu',.5,'neighbors',10,'standardize',true,'intercept',true, ...
     'maxIter',500,'minIter',5,'tol',1e-4,'epsilon',1e-6,'reweightEvery',10, ...
     'ridge',1,'start','ridge','edges',[],'map','linear','maxFeatures',Inf, ...
-    'localSize',48,'bandwidth',1,'weberTol',1e-6,'weberIter',100,'partitions',1,'anchor',0,'gapTol',1e-4,'support',[], ...
+    'localSize',48,'localBudget',Inf,'bandwidth',1,'weberTol',1e-6,'weberIter',100,'partitions',1,'anchor',0,'gapTol',1e-4,'support',[], ...
     'fixedAlpha','none','sparseTheta',false,'accelerate',false,'consensus',false, ...
     'coarseIter',0,'coarseGraph','triangles','lambdaGrid',[],'coarseSearch','standard','shareTol',.1);
 if ~isstruct(opts) || ~isscalar(opts), error('MSN:Option','Options must be one struct.'); end
@@ -15,7 +15,7 @@ for i=1:numel(names)
 end
 o.task=validatestring(o.task,{'classification','regression'});
 o.coarseGraph=validatestring(o.coarseGraph,{'triangles','diffusion'});
-o.coarseSearch=validatestring(o.coarseSearch,{'standard','joint','shared','independent','adaptive'});
+o.coarseSearch=validatestring(o.coarseSearch,{'standard','joint','shared','independent','adaptive','feature'});
 o.map=validatestring(o.map,{'linear','tfidf','logcount','binary','logscale'});
 o.start=validatestring(o.start,{'ridge','local','tangent','components','pooled','zero'});
 for v={'neighbors','maxIter','minIter','weberIter','localSize','partitions','reweightEvery'}
@@ -42,6 +42,14 @@ if o.coarseIter>0 && ~(o.k==1 && o.p==1 && strcmp(o.task,'regression') && ...
 end
 if ~strcmp(o.coarseSearch,'standard') && o.coarseIter==0
     error('MSN:Search','A positive coarseIter budget is required for this search.');
+end
+validateattributes(o.localBudget,{'numeric'},{'real','scalar','positive'});
+if isfinite(o.localBudget)
+    if fix(o.localBudget)~=o.localBudget || ~strcmp(o.task,'regression') || ...
+            o.anchor==0 || ~o.intercept || o.partitions~=1 || strcmp(o.start,'zero')
+        error('MSN:Budget','Use an integer budget and anchored single-partition regression with an intercept and a nonzero initializer.');
+    end
+    o.localBudget=double(o.localBudget);
 end
 if ~isempty(o.lambdaGrid)
     validateattributes(o.lambdaGrid,{'numeric'},{'real','finite','positive','vector'});

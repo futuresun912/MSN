@@ -53,10 +53,12 @@ end
 % loss metric and score the penalized candidates together. Only the
 % selected restriction needs an additional reduced solve.
 forward=k; shareTol=o.shareTol; contrasts=0;
+feature=strcmp(o.coarseSearch,'feature');
+audit=zeros(0,7);
 for phase=1:2
     if phase==2
         separate=k;
-        if ~ismember(o.coarseSearch,{'shared','adaptive'}) || isempty(P), break; end
+        if ~ismember(o.coarseSearch,{'shared','adaptive','feature'}) || isempty(P), break; end
         % Start with the selected independent support. Each restriction
         % in this phase ties two nonzero terms of the same feature.
         active=support; u=P(:);
@@ -97,7 +99,19 @@ for phase=1:2
                     shareTol=min(1,o.shareTol*max(.5,2/(1+(z/2)^2)));
                 end
             end
-            close=abs(coef-coef')<=shareTol*scale;
+            if feature
+                if k==separate
+                    [allowed,audit]=feature_pairs(agree,key,coef,N,sigma,o.shareTol);
+                    contrasts=size(audit,1);
+                    original=active;
+                end
+                % Complete linkage prevents two rejected terms from
+                % merging transitively through an intermediate term.
+                map=original'*active;
+                close=(map'*(~allowed)*map==0);
+            else
+                close=abs(coef-coef')<=shareTol*scale;
+            end
             [a,b]=find(triu(agree & close,1));
             if isempty(a), break; end
             from=a(:)'; to=b(:)';
@@ -128,6 +142,7 @@ end
 s=struct('selected',chosen,'objective',trace(1:k),'aicc',score(1:k), ...
     'terms',terms(1:k),'forward',forward,'separate',separate, ...
     'shareTol',shareTol,'contrasts',contrasts);
+if feature, s.comparisons=audit; end
 
     function record(vec,obj,q)
         % Use the dimension of the proposed subspace plus the variance.
@@ -181,4 +196,34 @@ s=struct('selected',chosen,'objective',trace(1:k),'aicc',score(1:k), ...
         end
         if nargout>1, g=reshape(H,free,m); end
     end
+end
+
+function [allowed,audit]=feature_pairs(agree,key,coef,N,sigma,tol)
+% Freeze pair eligibility before any fusion. For each Gaussian contrast
+% compare variance sd^2 with variance sd^2 + (tol*unit)^2. This is a
+% screening heuristic since support and scales were estimated on y.
+[a,b]=find(triu(agree,1));
+contrasts=numel(a);
+allowed=false(size(agree));
+audit=zeros(0,7);
+if contrasts==0, return; end
+delta=abs(coef(a)-coef(b));
+unit=max(abs(coef(a)),abs(coef(b)));
+sd=max(sigma*sqrt(sum((N(a,:)-N(b,:)).^2,2)),eps(unit));
+z=delta./sd;
+rel=delta./unit;
+rho=tol*unit./sd;
+% Twice the log likelihood ratio in favor of a shared coefficient.
+odds=log1p(rho.^2)-(z.*rho./hypot(1,rho)).^2;
+% If no contrast exceeds two noise units, allow twice the relative
+% range and a small evidence deficit. When at least half disagree,
+% demand one informative match before allowing less certain ones.
+wide=all(z<=2);
+unsupported=2*nnz(z>2)>=contrasts && ~any(odds>=.25);
+cap=tol*(1+wide);
+ok=~unsupported & rel<=cap & odds>=-double(wide);
+allowed(sub2ind(size(agree),a(ok),b(ok)))=true;
+allowed=allowed|allowed';
+% Feature, initial term ids, relative gap, standardized gap, log ratio x2, eligible.
+audit=[reshape(key(a),[],1) a b rel z odds ok];
 end

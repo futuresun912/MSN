@@ -1,7 +1,12 @@
-function [W,info] = msn_solve(X,y,W,edges,o)
+function [W,info] = msn_solve(X,y,W,edges,o,support)
 % Columns are samples. Use the profiled group penalty from Eq. (19).
 % A sparse incidence operator replaces all Kronecker and design blocks.
 [d,n]=size(X);
+limited=nargin>=6 && ~isempty(support);
+if limited
+    % An affine subspace with frozen zeros. The intercept remains free.
+    fixed=[~support;false(1,n)];
+end
 features=d-double(o.intercept);
 if o.mu==0, edges=zeros(0,2); end
 if isempty(edges)
@@ -125,6 +130,7 @@ for it=1:o.maxIter
             sigma=(.45-.225*tau*L)./(tau*edgeDegree);
         end
     end
+    if limited, V(fixed)=0; end
     if rowCost>0
         T=V(1:features,:);
         if fixedRows
@@ -183,6 +189,7 @@ info=struct('objective',trace(1:it+1),'iterations',it,'converged',stopped, ...
     'anchorWeight',eta,'gapBound',gap,'relativeGapBound',relGap, ...
     'edgeCount',m,'edgeMultiplicity',sum(mult),'edges',edges,'multiplicity',mult, ...
     'gamma',gamma,'power',r,'rowNorms',rows,'edgeNorms',links);
+if limited, info.localSupport=support; end
 if o.consensus, info.consensus=checkJoint; end
 if o.coarseIter>0
     [proposal,work]=msn_coarse(X,y,edges,mult,rowCost,gamma*o.mu,o);
@@ -220,6 +227,9 @@ end
         % eta*I, hence its minimum is available without another solve.
         edgeGrad=U*Bt;
         R=X.*grad+edgeGrad+eta*(A-W0);
+        % The lower bound minimizes over the free coordinates only.
+        % Normals on the fixed coordinates have zero primal pairing.
+        if limited, R(fixed)=0; end
         Q=eta*A(1:features,:)-R(1:features,:);
         Q=Q.*min(1,rowCost./max(sqrt(sum(Q.^2,2)),realmin));
         R(1:features,:)=R(1:features,:)+Q;

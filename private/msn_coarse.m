@@ -28,7 +28,7 @@ cost=edgeCost*reshape(v,1,[]);
 row=repmat(1:n,d,1);
 col=(1:d)'+d*(id-1);
 Z=sparse(row(:),col(:),X(:),n,d*h);
-if ismember(o.coarseSearch,{'shared','independent','adaptive'}) && h<=5 && d*h<=128 && n>3
+if ismember(o.coarseSearch,{'shared','independent','adaptive','feature'}) && h<=5 && d*h<=128 && n>3
     [P,path]=msn_pursuit(Z,y,count,i,j,cost,rowCost,o);
     work.pursuit=path;
     if ~isempty(P)
