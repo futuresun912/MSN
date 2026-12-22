@@ -1,10 +1,12 @@
-function [rows,names,variants]=msn_adaptive_study(seeds,design,file)
+function [rows,names,variants]=msn_adaptive_study(seeds,design,file,includeFeature)
 %MSN_ADAPTIVE_STUDY Cross the training and prediction extensions.
 % Each fit yields raw Weber, pooled, classic and adaptive predictions on
 % the same test rows. Validation outcomes are used only for calibration.
 if nargin<1, seeds=56001:56050; end
 if nargin<2, design='masked'; end
 if nargin<3, file=''; end
+if nargin<4, includeFeature=false; end
+validateattributes(includeFeature,{'numeric','logical'},{'binary','scalar'});
 design=validatestring(design,{'masked','noisy','weak','moderate','strong', ...
     'subtle','near','mixed','opposite'});
 validateattributes(seeds,{'numeric'},{'vector','integer','nonempty','>=',0,'<',2^32});
@@ -17,7 +19,8 @@ names={'seed','variant','share_tol','contrasts','accepted','objective','unrestri
     'raw_rmse','raw_mae','mean_rmse','mean_mae','classic_rmse','classic_mae', ...
     'adaptive_rmse','adaptive_mae','fit_seconds','classic_seconds','adaptive_seconds'};
 variants={'shared','adaptive'};
-rows=zeros(2*numel(seeds),numel(names)); r=0;
+if includeFeature, variants{end+1}='feature'; end
+rows=zeros(numel(variants)*numel(seeds),numel(names)); r=0;
 shift=0; factor=1;
 switch design
     case 'weak', shift=.75;
@@ -35,7 +38,7 @@ for seed=double(reshape(seeds,1,[]))
         wrong=[a b];
         E=[E;wrong(randperm(size(wrong,1),40),:)];
     end
-    for j=1:2
+    for j=1:numel(variants)
         o=struct('k',1,'p',1,'mu',.5,'lambda1',1e-4,'lambda2',1e-3, ...
             'intercept',false,'standardize',false,'start','zero','neighbors',10, ...
             'edges',E,'coarseIter',160,'maxIter',30,'coarseGraph','diffusion', ...
