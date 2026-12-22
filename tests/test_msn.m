@@ -5,6 +5,8 @@ test_msn_predict();
 test_msn_blocks();
 test_msn_anchor();
 test_msn_structure();
+test_msn_coarse();
+test_msn_refit();
 test_msn_divide();
 assert(isequal(msn_metrics([0 1 0 1],[-1 0 0 1],'classification'),[.75 .875]));
 assert(isequal(msn_metrics([1 -1],[0 0],'regression'),[1 1]));
