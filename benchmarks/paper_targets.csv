@@ -1,0 +1,15 @@
+dataset,metric,goal,paper_mean,paper_sd,method,table,page
+colon,ACC,max,0.6923,0.0807,MSN22,4,9
+colon,AUC,max,0.7704,0.1040,MSN22,4,9
+relathe,ACC,max,0.8511,0.0032,MSN22,4,9
+relathe,AUC,max,0.9172,0.0046,MSN22,4,9
+pcmac,ACC,max,0.8069,0.0092,MSN22,4,9
+pcmac,AUC,max,0.8962,0.0063,MSN22,4,9
+basehock,ACC,max,0.9291,0.0038,MSN22,4,9
+basehock,AUC,max,0.9805,0.0014,MSN22,4,9
+parkinsons,RMSE,min,7.3904,0.0307,MSN22,4,9
+parkinsons,MAE,min,5.8062,0.0566,MSN22,4,9
+sarcos,RMSE,min,4.4922,0.1651,MSN22,4,9
+sarcos,MAE,min,3.1143,0.0956,MSN22,4,9
+wine,RMSE,min,0.6777,0.0028,MSN22,4,9
+wine,MAE,min,0.5090,0.0034,MSN22,4,9
