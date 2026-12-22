@@ -1,6 +1,7 @@
-function [X,y,group,V,v,T,t,truth,edges,weights]=msn_draw(seed,shift)
+function [X,y,group,V,v,T,t,truth,edges,weights]=msn_draw(seed,shift,multiplier)
 %MSN_DRAW Reconstructed Section 7.1 problem. Caller restores RNG state.
 if nargin<2, shift=0; end
+if nargin<3, multiplier=1; end
 rng(double(seed),'twister');
 % Reading Fig. 3(a) from top to bottom, active blocks overlap by two
 % coordinates. The overlapping coefficients are exactly shared.
@@ -10,6 +11,10 @@ for g = 1:3
     active = (3*g):(3*g+4);
     weights(active,g) = draw(active-2);
 end
+% Optional negative control. Preserve support and the random draws,
+% but change the middle group's overlapping nonzero coefficients.
+overlap=weights(:,2)~=0 & (weights(:,1)~=0 | weights(:,3)~=0);
+weights(overlap,2)=multiplier*weights(overlap,2);
 [X,y,group] = sample(weights,15,shift);
 [V,v] = sample(weights,20,shift);
 [T,t] = sample(weights,20,shift);
