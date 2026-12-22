@@ -53,3 +53,31 @@ Each row reports the mean of five models chosen using validation RMSE. The last 
 | MSN22 | components | 1.9079 | 1.3610 | 2.1860 | 1.6092 | 0.7968 | 0.5405 | 0.9397 | 0.1194 | 3/5 |
 
 The graph-based start increased hidden-link F1 for both models. Test errors rose and cross-group recovery of shared nonzero coefficients remained weak. The observed graph contains no cross-group edges, so the fusion term never directly compares those coefficients. The mean population RMSE reference was 1.6582. Across the full grid, 210 of 300 fits reached the stopping tolerance.
+
+## Separating initialization from MSN11 recovery
+
+Run the following **additional** experiment using the same simulator and recovery metrics as above.
+
+~~~matlab
+addpath('benchmarks')
+[r,example,names]=msn_recovery([1 23 347 811 1559],'recovery.csv');
+repeat=msn_recovery(10001:10020,'recovery_repeat.csv');
+for j=1:4
+    disp(mean(repeat(j:4:end,4:12),1))
+end
+~~~
+
+The four rows per draw are component ridge before and after fitting, followed by pooled initialization before and after fitting. The binary fields are `pooled` and `optimized`. A zero in `converged` for the initializer means there has been no MSN update yet. Both optimization runs use the same unmodified MSN11 objective and all 189 observed edges. The comparison fixes both penalties at 0.0001 and the mixture at 0.5. We explored solver settings on the initial five draws. The additional 20 draws use the frozen settings. No test indicators, targets for new rows or true coefficients enter training or candidate selection.
+
+`start='pooled'` is an optional initializer for small regression problems with explicit graph links and `intercept=false`. It restricts training coefficients to be constant in each observed component while constructing the start. Then the fusion term vanishes. If component c has size n_c and coefficient vector U_c, the remaining smoothed MSN11 penalty at mixture 0.5 and equal weights is proportional to the sum over features j of sqrt(sum_c n_c |U_jc| + 1e-6), up to a constant. The initializer generates candidate supports using reweighted proximal steps on this restricted problem. It refits each support by least squares and compares them by corrected AIC (AICc) with the residual variance counted as one parameter. A greedy pass tests deleting terms. A second pass also tests sharing a same-sign coefficient for the same feature across components. Only changes that lower training AICc are accepted. This last step adds a sharing mechanism across disconnected components. Frequent refits make it unsuitable for very wide problems. The final per-sample solve releases all these constraints.
+
+Mean results from the additional 20 draws in Octave 9.4 follow.
+
+| Start | Stage | Row F1 | Entry F1 | Link F1 | Shared F1 | Relative coefficient error | Test RMSE | Test MAE |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Component ridge | Initial | 0.8472 | 0.5338 | 1.0000 | 0.1402 | 0.3655 | 1.9121 | 1.4110 |
+| Component ridge | MSN11 | 0.8491 | 0.5447 | 0.9779 | 0.2021 | 0.3411 | 1.9118 | 1.4014 |
+| Pooled | Initial | 0.9143 | 0.8585 | 1.0000 | 0.8057 | 0.0828 | 1.9178 | 1.3035 |
+| Pooled | MSN11 | 0.9143 | 0.7712 | 0.9927 | 0.5831 | 0.0898 | 1.9113 | 1.3013 |
+
+Both starts already recover all hidden sample links here because the observed graph has three connected components on every draw. The pooled start accounts for much of the difference in structure, and the MSN update weakens its shared-coefficient recovery. Both runs lowered their own starting objectives in all 20 cases, with 18 and 19 fits reaching the relative tolerance, respectively. Validation RMSE rose from 1.9042 to 1.9284 between the two optimized fits. This experiment does not establish superiority over NetLasso or LocalLasso, or reproduce the normalized bars in Fig. 3.

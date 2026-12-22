@@ -2,7 +2,7 @@ function [rows,bounds]=benchmark_msn(dataDir,name,plan,columns,profile)
 %BENCHMARK_MSN Run MSN22 on one prepared dataset. The last two scores
 % describe the same warm start before any optimization, for diagnosis only.
 if nargin<5, profile='classic'; end
-profile=validatestring(profile,{'classic','anchored'});
+profile=validatestring(profile,{'classic','anchored','compact'});
 if nargin<3, plan='split'; end
 if nargin<4, columns=1:5; end
 plan=validatestring(plan,{'split','grouped'});
@@ -40,7 +40,7 @@ for j=1:numel(columns)
         a.iterations,a.converged,a.objective(1),a.objective(end), ...
         numel(m.transform.columns),fraction,near,entry,pairs,control];
     assert(all(isfinite(rows(j,:))));
-    if strcmp(profile,'anchored')
+    if ~strcmp(profile,'classic')
         bounds(j,:)=[a.anchorWeight a.gapBound a.relativeGapBound a.objectiveStable];
         assert(all(isfinite(bounds(j,:))) && (~a.converged || a.relativeGapBound<=m.options.gapTol));
         fprintf('MSN_BOUND,%s,%s,%.0f',plan,name,S.seeds(c));

@@ -33,25 +33,7 @@ rows = zeros(2*numel(seeds),numel(names));
 first = struct();
 r = 0;
 for i = 1:numel(seeds)
-    rng(double(seeds(i)),'twister');
-    % Reading Fig. 3(a) from top to bottom, active blocks overlap by two
-    % coordinates. The overlapping coefficients are exactly shared.
-    weights = zeros(15,3);
-    draw = randn(11,1);
-    for g = 1:3
-        active = (3*g):(3*g+4);
-        weights(active,g) = draw(active-2);
-    end
-    [X,y,group] = sample(weights,15);
-    [V,v] = sample(weights,20);
-    [T,t] = sample(weights,20);
-    truth = weights(:,group);
-    assert(nnz(truth)==225 && nnz(any(truth,2))==11);
-    [a,b] = find(triu(group==group',1));
-    links = [a b];
-    assert(size(links,1)==315);
-    % Remove exactly 40% of the undirected links, without replacement.
-    edges = links(randperm(size(links,1),189),:);
+    [X,y,group,V,v,T,t,truth,edges,weights]=msn_draw(seeds(i));
     if i==1
         first = struct('X',X,'y',y,'group',group,'edges',edges,'truth',truth);
     end
@@ -85,7 +67,7 @@ for i = 1:numel(seeds)
         testError = errors(msn_predict(selected,T),t);
         W = selected.Theta;
         assert(isequal(size(W),size(truth)) && all(isfinite(W(:))));
-        diagnostics = recovery(W,truth,group,edges);
+        diagnostics = msn_recovery_scores(W,truth,group,edges);
         r = r+1;
         rows(r,:) = [double(seeds(i)) k k choice testError floorRMSE diagnostics ...
             selected.info.iterations selected.info.converged solved attempted strcmp(warmStart,'components')];
@@ -101,48 +83,8 @@ if ~isempty(outputFile)
 end
 end
 
-function [X,y,group] = sample(weights,perGroup)
-n = perGroup*size(weights,2);
-group = reshape(repmat(1:size(weights,2),perGroup,1),[],1);
-group = group(randperm(n));
-X = randn(n,size(weights,1));
-% Interpret N(0, 0.01) as variance 0.01.
-y = sum(X.*weights(:,group)',2)+.1*randn(n,1);
-end
-
 function e = errors(pred,target)
 assert(isvector(pred) && numel(pred)==numel(target) && all(isfinite(pred(:))));
 d = pred(:)-target;
 e = [sqrt(mean(d.^2)) mean(abs(d))];
-end
-
-function metrics = recovery(W,truth,group,edges)
-% A relative threshold diagnoses near zeros without changing prediction.
-n = numel(group);
-magnitude = sqrt(sum(W.^2,2));
-rows = magnitude > .1*mean(magnitude);
-level = .1*mean(abs(W(:)));
-active = abs(W)>level;
-% Evaluate sample fusion on omitted links and between-group negatives.
-pairs = triu(true(n),1);
-pairs(sub2ind([n n],edges(:,1),edges(:,2))) = false;
-[i,j] = find(pairs);
-same = group(i)==group(j);
-assert(nnz(same)==126 && nnz(~same)==675);
-distance = sqrt(sum((W(:,i)-W(:,j)).^2,1));
-clusterF1 = f1(distance<=.1*mean(distance),same);
-% Count equal nonzeros on pairs of different groups. A shared zero
-% cannot improve recovery of the truly shared coefficients.
-i = i(~same);
-j = j(~same);
-shared = truth(:,i)~=0 & truth(:,i)==truth(:,j);
-assert(nnz(shared)==900);
-estimated = active(:,i) & active(:,j) & abs(W(:,i)-W(:,j))<=level;
-metrics = [f1(rows,any(truth,2)) f1(active,truth~=0) clusterF1 ...
-    f1(estimated,shared) norm(W-truth,'fro')/norm(truth,'fro') ...
-    1-mean(rows) 1-mean(active(:)) nnz(W==0)/numel(W)];
-end
-
-function score = f1(predicted,actual)
-score = 2*nnz(predicted(:) & actual(:))/max(1,nnz(predicted)+nnz(actual));
 end
