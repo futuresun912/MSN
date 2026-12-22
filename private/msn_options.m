@@ -15,7 +15,7 @@ for i=1:numel(names)
 end
 o.task=validatestring(o.task,{'classification','regression'});
 o.coarseGraph=validatestring(o.coarseGraph,{'triangles','diffusion'});
-o.coarseSearch=validatestring(o.coarseSearch,{'standard','joint','shared','independent'});
+o.coarseSearch=validatestring(o.coarseSearch,{'standard','joint','shared','independent','adaptive'});
 o.map=validatestring(o.map,{'linear','tfidf','logcount','binary','logscale'});
 o.start=validatestring(o.start,{'ridge','local','tangent','components','pooled','zero'});
 for v={'neighbors','maxIter','minIter','weberIter','localSize','partitions','reweightEvery'}

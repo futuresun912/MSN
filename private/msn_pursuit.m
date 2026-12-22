@@ -52,11 +52,11 @@ end
 % First eliminate weak terms. For each restriction project in the
 % loss metric and score the penalized candidates together. Only the
 % selected restriction needs an additional reduced solve.
-forward=k;
+forward=k; shareTol=o.shareTol; contrasts=0;
 for phase=1:2
     if phase==2
         separate=k;
-        if ~strcmp(o.coarseSearch,'shared') || isempty(P), break; end
+        if ~ismember(o.coarseSearch,{'shared','adaptive'}) || isempty(P), break; end
         % Start with the selected independent support. Each restriction
         % in this phase ties two nonzero terms of the same feature.
         active=support; u=P(:);
@@ -75,13 +75,29 @@ for phase=1:2
             % Exclude terms compatible with zero under a local noise
             % estimate. This is a model-selection heuristic.
             sigma=norm(y-Z*u)/sqrt(n-p);
-            se=sigma*sqrt(sum((R\eye(p)).^2,2));
+            N=R\eye(p);
+            se=sigma*sqrt(sum(N.^2,2));
             strong=abs(coef)>2*se;
             agree=(key==key') & (sign(coef)==sign(coef')) & strong & strong';
             % A relative tolerance on the pre-merge estimates avoids
             % declaring two weakly resolved effects equal on fit alone.
             scale=max(abs(coef),abs(coef'));
-            close=abs(coef-coef')<=o.shareTol*scale;
+            if k==separate && strcmp(o.coarseSearch,'adaptive')
+                % Freeze one scale before any merge. For contrast a-b
+                % the QR noise multiplier is norm(N(a,:)-N(b,:)).
+                % The median discounts isolated discrepancies. The
+                % tolerance widens below two noise units and tightens
+                % above two, by at most a factor of two either way.
+                [left,right]=find(triu(agree,1));
+                contrasts=numel(left);
+                if contrasts>=2
+                    delta=abs(coef(left)-coef(right));
+                    sd=sigma*sqrt(sum((N(left,:)-N(right,:)).^2,2));
+                    z=median(delta./max(sd,eps(max(abs(coef)))));
+                    shareTol=min(1,o.shareTol*max(.5,2/(1+(z/2)^2)));
+                end
+            end
+            close=abs(coef-coef')<=shareTol*scale;
             [a,b]=find(triu(agree & close,1));
             if isempty(a), break; end
             from=a(:)'; to=b(:)';
@@ -110,7 +126,8 @@ for phase=1:2
 end
 
 s=struct('selected',chosen,'objective',trace(1:k),'aicc',score(1:k), ...
-    'terms',terms(1:k),'forward',forward,'separate',separate);
+    'terms',terms(1:k),'forward',forward,'separate',separate, ...
+    'shareTol',shareTol,'contrasts',contrasts);
 
     function record(vec,obj,q)
         % Use the dimension of the proposed subspace plus the variance.
