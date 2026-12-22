@@ -1,4 +1,4 @@
-function scores=msn_graph_scores(W,T,g,E,orthogonal)
+function [scores,ties]=msn_graph_scores(W,T,g,E,orthogonal)
 %MSN_GRAPH_SCORES Score a simulated problem after fitting and prediction.
 % Exclude all observed training links from masked graph comparisons.
 g=g(:);
@@ -24,6 +24,13 @@ target=T(:,a)~=0 & T(:,a)==T(:,b);
 shared=abs(W(:,a))>level & abs(W(:,b))>level & abs(W(:,a)-W(:,b))<=level;
 % A pair of identical whole columns is not a feature-specific match.
 exact=W(:,a)~=0 & W(:,a)==W(:,b) & any(W(:,a)~=W(:,b),1);
+if nargout>1
+    % Restrict false ties to truly nonzero, unequal effects. All fitted
+    % ties (including spurious ones at true zeros) count in exact F1.
+    eligible=T(:,a)~=0 & T(:,b)~=0;
+    ties=[nnz(eligible) nnz(exact & eligible & ~target) ...
+        nnz(exact & target) nnz(exact) nnz(target)];
+end
 local=T==0 & any(T,2);
 hits=local & W==0 & any(W,2);
 scores=[f1(active,any(T,2)),f1(support,T~=0),f1(close,same),f1(shared,target), ...

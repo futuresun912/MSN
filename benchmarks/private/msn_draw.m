@@ -14,7 +14,8 @@ end
 % Optional negative control. Preserve support and the random draws,
 % but change the middle group's overlapping nonzero coefficients.
 overlap=weights(:,2)~=0 & (weights(:,1)~=0 | weights(:,3)~=0);
-weights(overlap,2)=multiplier*weights(overlap,2);
+% A vector allows some of the four effects to remain exactly shared.
+weights(overlap,2)=multiplier(:).*weights(overlap,2);
 [X,y,group] = sample(weights,15,shift);
 [V,v] = sample(weights,20,shift);
 [T,t] = sample(weights,20,shift);
