@@ -43,6 +43,12 @@ For a fitted single-partition model, the first count is the number of features e
 
 See [evidence and limitations](benchmarks/evidence.md) for zero-start recovery, 350 matched control records, full-width sparsity checks and divide-and-conquer experiments. [Masked-graph recovery](benchmarks/synthetic.md) separates a new training-only pooled initializer from the subsequent unrestricted MSN11 fit. Its extra cross-component sharing is optional.
 
+### Small regression graphs
+
+For MSN11, set `coarseIter=160` to try a block update starting at zero after the regular fit. The solver accepts it only if the full smoothed objective decreases. A second, optional estimator `msn_refit(m,y)` uses training targets in their original row order to select sparse least-squares subsets and shared coefficients. Use this extension only when its extra assumptions are appropriate.
+
+See [the graph recovery study](benchmarks/graph.md) for the API, size limits, ablations and timings. Across 30 new masked-graph draws in Octave, the block update raised entry F1 from 0.5064 to 0.6205 at fixed penalties and a matched unrestricted budget. The separate refit reached 0.9330. On that graph a control using connected components alone matched the refit. The connected-graph checks help distinguish the two.
+
 ## Choosing a solver
 
 The default `classic` benchmark keeps the previous objective, candidate grid and iteration caps. It remains available for comparisons with [commit 40c7177](https://github.com/futuresun912/MSN/tree/40c7177d26024e31b8f254b082d40fa374d2a9d5). Large edge arrays now use blocks of whole edges, and nearest-neighbor search uses partial selection where possible. Weber inference stops processing finished queries in batches.
@@ -70,7 +76,7 @@ $$
 
 The optional bias participates in fusion only. This follows by minimizing Eq. (19) over each positive scale, using a limiting value at zero. For a group norm $t=\|\theta_g\|_p$, let $a=(p\lambda_2/(k\lambda_1))^{1/(k+p)}$. Its cost before mixing is $(\lambda_1 a^k+\lambda_2/a^p)t^r$ with $r=kp/(k+p)$. For mixed exponents this uses the derivative of Eq. (19), which includes the factor $p/k$ in the scale equation. It differs from the convention in Eq. (26).
 
-A primal-dual iteration uses a sparse incidence matrix, a feature-row proximal step and edge-wise dual projections. For MSN11, MSN12 and MSN21, the nonconvex power is replaced by $(t+\epsilon)^r-\epsilon^r$ and linearized every ten steps. These variants are approximate. Objective values can fluctuate. The stop flag checks two successive small relative objective changes after the minimum iteration count. It gives no optimality certificate. A false flag means the iteration limit was reached.
+A primal-dual iteration uses a sparse incidence matrix, a feature-row proximal step and edge-wise dual projections. For MSN11, MSN12 and MSN21, the nonconvex power is replaced by $(t+\epsilon)^r-\epsilon^r$ and linearized every ten steps. These variants are approximate. Objective values can fluctuate. The stop flag checks two successive small relative objective changes after the minimum iteration count. It gives no optimality certificate. The ordinary solver returns a false flag at its iteration limit. An accepted optional coarse update also clears the flag because it changes the point being evaluated.
 
 Training keeps dense coefficient and dual arrays of order $d(n+|E|)$ in the retained dimension. Exact neighbor search uses distance blocks and still takes quadratic work in the sample count. Prediction solves the equal-weight Weber problem in Section 4.3 with a corrected update at coincident sites. The earlier code uses distance weights. Standardization, screening, local fits and graph construction use training rows only.
 
