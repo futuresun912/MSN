@@ -42,6 +42,7 @@ jobs:
           python benchmarks/fetch_data.py --out data --cache raw
           python benchmarks/make_splits.py --data data
           python benchmarks/prepare_calibration.py data data-fresh
+          python benchmarks/prepare_calibration.py data data-final --full-panel
       - uses: matlab-actions/run-command@v3
         with:
           startup-options: -singleCompThread
@@ -54,20 +55,19 @@ jobs:
             seeds=34001:34030;
             if strcmp(design{1},'orthogonal'), seeds=33001:33030; end;
             g=msn_graph_recovery(seeds,design{1},['graph-' design{1} '.csv']);
-            fprintf(['MSN_GRAPH,' design{1} repmat(',%.13g',1,size(g,2)) '\n'],g');
             end;
             for design={'masked','noisy','separated'},
             b=msn_balance(41001:41030,design{1},['balance-' design{1} '.csv']);
-            fprintf(['MSN_BALANCE,' design{1} repmat(',%.13g',1,size(b,2)) '\n'],b');
             end;
             for design={'masked','noisy','near','opposite'},
             s=msn_sparse_study(49001:49030,design{1},['sparse-' design{1} '.csv']);
-            fprintf(['MSN_SPARSE,' design{1} repmat(',%.13g',1,size(s,2)) '\n'],s');
             end;
             for design={'masked','noisy','weak','moderate','strong','subtle','near','mixed','opposite'},
             a=msn_adaptive_study(56001:56050,design{1},['adaptive-' design{1} '.csv']);
             assert(isequal(size(a),[100 31]));
-            fprintf(['MSN_ADAPT,' design{1} repmat(',%.12g',1,size(a,2)) '\n'],a');
+            a=msn_adaptive_study(66001:66050,design{1},['feature-' design{1} '.csv'],true);
+            assert(isequal(size(a),[150 31]));
+            fprintf(['MSN_FEATURE,' design{1} repmat(',%.15g',1,size(a,2)) '\n'],a');
             end;
             f=msn_full_width('data','full-width.csv');
             fprintf(['MSN_WIDTH' repmat(',%.13g',1,size(f,2)) '\n'],f');
@@ -75,6 +75,11 @@ jobs:
             r=msn_calibration_study('data','calibration-original.csv');
             s=msn_calibration_study('data-fresh','calibration-fresh.csv');
             assert(isequal(size(r),size(s),[30 20]));
+            h=msn_local_study('data','local-original.csv');
+            l=msn_local_study('data-final','local-fresh.csv');
+            assert(isequal(size(h),size(l),[180 28]));
+            disp('MSN_PROFILE final');
+            run_msn('data-final','logs-final','split',{'colon','relathe','pcmac','basehock'},'compact');
             disp('MSN_PROFILE classic');
             run_msn('data','logs','split');
             disp('MSN_PROFILE anchored');
@@ -99,6 +104,9 @@ jobs:
             balance-*.csv
             sparse-*.csv
             adaptive-*.csv
+            feature-*.csv
+            local-*.csv
+            logs-final/*.log
             calibration-*.csv
             full-width.csv
             colon-controls.csv
