@@ -1,0 +1,83 @@
+function test_msn()
+%TEST_MSN Run from the project root with addpath('tests'); test_msn
+test_msn_oracle();
+assert(isequal(msn_metrics([0 1 0 1],[-1 0 0 1],'classification'),[.75 .875]));
+assert(isequal(msn_metrics([1 -1],[0 0],'regression'),[1 1]));
+bad(@()msn_metrics([0 0],[0 1],'classification'),'MSN:AUC');
+X=[(-3:3)',[0;0;1;1;1;0;0],ones(7,1)];
+y=2*X(:,1)+3;
+for k=1:2
+    for p=1:2
+        o=struct('p',p,'k',k,'neighbors',2,'maxIter',40,'tol',0);
+        m=msn_fit(X,y,o);
+        assert(all(isfinite(m.info.objective)) && m.info.iterations==40);
+        assert(~m.info.converged && m.info.edgeMultiplicity==14);
+        assert(abs(m.info.power-k*p/(k+p))<1e-12);
+        assert(all(m.Theta(3,:)==0));
+        [~,s,W]=msn_predict(m,X);
+        assert(max(abs(s-sum([m.training ones(7,1)].*W',2)))<1e-11);
+    end
+end
+% The bias is exempt from the row penalty. One row has no automatic edges.
+m=msn_fit([1 2],7);
+assert(msn_predict(m,[10 8])==7 && m.info.edgeCount==0);
+m=msn_fit(X,y,struct('lambda1',100,'lambda2',100,'mu',0));
+assert(nnz(m.Theta)==0 && max(abs(msn_predict(m,X)-3))<1e-11);
+% A coincident site can be the geometric median, or require a correction.
+m=msn_fit(ones(5,1),ones(5,1));
+m.bias=[2;2;2;-3;7];
+assert(abs(msn_predict(m,1)-2)<1e-10);
+m.bias=[0;1;1;1;-3];
+assert(abs(msn_predict(m,1)-1)<1e-4);
+% Check batched inference against a one-row call, including the last block.
+o=struct('start','local','neighbors',5,'maxIter',10);
+m=msn_fit(X,y,o);
+Q=X(mod(0:256,7)+1,:);
+s=msn_predict(m,Q);
+for j=[1 17 256 257]
+    assert(abs(msn_predict(m,Q(j,:))-s(j))<1e-9);
+end
+m=msn_fit(X,y,struct('start','tangent','map','logscale'));
+assert(all(isfinite(msn_predict(m,X))));
+c=struct('task','classification','map','tfidf','maxFeatures',2,'maxIter',20);
+t=[-3;-3;-3;8;8;8;8];
+m=msn_fit(sparse(X+3),t,c);
+assert(numel(m.transform.columns)==2 && nnz(any(m.Theta,2))<=2);
+[pred,score]=msn_predict(m,sparse(X+3));
+assert(isequal(pred,11*(score>=0)-3));
+bad(@()msn_fit(X,t,c),'MSN:Counts');
+bad(@()msn_fit(X,y,struct('unknown',1)),'MSN:Option');
+bad(@()msn_fit(X,y,struct('edges',[1 1])),'MSN:Edges');
+bad(@()msn_fit(X,ones(7,1),c),'MSN:Classes');
+bad(@()msn_predict(m,ones(5,4)),'MSN:Width');
+% Graph components, including isolated vertices.
+[m,b]=msn_fit(X,y,struct('edges',[1 2;2 3],'start','components'));
+assert(isequal(b.bias(4:end),y(4:end)) && m.info.edgeCount==2);
+o=struct('partitions',3);
+m=msn_fit(ones(7,2),y,o);
+assert(numel(unique(m.info.partition))==3 && all(isfinite(msn_predict(m,ones(3,2)))));
+bad(@()msn_fit(X,y,struct('partitions',2,'edges',[1 2])),'MSN:Partition');
+% Compatibility interface and isolation of held-out values from training.
+d=struct('X_train',X,'X_val',X(1:4,:));
+r=struct('y_train',t,'y_val',t(1:4));
+hp=struct('cla_flag',true,'num_K',2,'num_cluster',2,'outer_iter_max',15);
+[W,a]=MSN_Lasso(d,r,hp);
+assert(isequal(size(W),[3 7]) && isfinite(a.auc));
+d.X_val(:,1)=1000;
+r.y_val(:)=8;
+[V,a]=MSN_Lasso(d,r,hp);
+assert(isequal(V,W) && isnan(a.auc));
+[g,B,m]=MSN_Lasso_boost(d,r,hp);
+assert(isequal(size(B),size(W)) && isequal(size(g),[3 1]));
+assert(all(isfinite(msn_predict(m,X(:,1:2)))));
+fprintf('MSN tests passed.\n');
+end
+function bad(f,id)
+try
+    f();
+catch err
+    assert(strcmp(err.identifier,id),err.message);
+    return
+end
+error('Expected an error with ID %s',id);
+end
