@@ -1,0 +1,44 @@
+function [model,initial]=msn_fit(X,y,opts)
+%MSN_FIT Multi-level sparse network lasso on N rows and D features.
+% model = msn_fit(X,y,struct('task','classification')) for binary outcomes.
+% Default task is regression. All preprocessing is fitted on X and y only.
+% See README.md for the penalty, scaling and optional feature maps.
+if nargin<3, opts=struct(); end
+o=msn_options(opts);
+validateattributes(X,{'numeric','logical'},{'2d','nonempty','real','finite'});
+[n,d]=size(X);
+validateattributes(y,{'numeric','logical'},{'vector','numel',n,'finite','real'});
+y=full(double(y(:)));
+classes=[];
+if strcmp(o.task,'classification')
+    classes=unique(y);
+    if numel(classes)~=2, error('MSN:Classes','Two distinct training classes required.'); end
+    y=double(y==classes(2));
+end
+if ~isempty(o.edges)
+    validateattributes(o.edges,{'numeric'},{'2d','ncols',2,'integer','>=',1,'<=',n});
+    if any(o.edges(:,1)==o.edges(:,2)), error('MSN:Edges','Self loops are not allowed.'); end
+end
+[Z,t]=msn_transform(X,[],y,o);
+if o.partitions>1
+    if nargout>1, error('MSN:Initial','Initial output requires a single partition.'); end
+    [W,info,globalW]=msn_partition(Z,y,o);
+else
+    if nargout>1
+        [W,info,init]=msn_component(Z,y,o);
+    else
+        [W,info]=msn_component(Z,y,o);
+    end
+    globalW=zeros(size(W,1),1);
+end
+model=assemble(W,info);
+if nargout>1, initial=assemble(init,struct('iterations',0)); end
+    function m=assemble(W,info)
+        theta=zeros(d,n);
+        theta(t.columns,:)=W(1:numel(t.columns),:);
+        bias=zeros(n,1);
+        if o.intercept, bias=W(end,:)'; end
+        m=struct('Theta',theta,'bias',bias,'transform',t,'training',Z, ...
+            'classes',classes,'globalW',globalW,'options',o,'info',info);
+    end
+end
