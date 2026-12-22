@@ -24,6 +24,9 @@ fixedEdges=any(strcmp(o.fixedAlpha,{'edges','both'}));
 fixedRows=any(strcmp(o.fixedAlpha,{'rows','both'}));
 if fixedEdges, edgeCost=o.lambda2*o.mu*mult; end
 if fixedRows, rowCost=o.lambda2*(1-o.mu); end
+if o.coarseIter>0 && (n>512 || d>128 || m==0)
+    error('MSN:Coarse','Use a nonempty graph with at most 512 vertices and 128 retained rows including bias.');
+end
 % Diagonal dual steps avoid slowing every edge down for a single hub.
 % sum_e sigma_e ||v_i-v_j||^2 <= 2 max_i sum_{e~i} sigma_e ||v||^2
 % Initially this is bounded by .45/tau ||v||^2 with tau*L <= 1.
@@ -157,6 +160,30 @@ info=struct('objective',trace(1:it+1),'iterations',it,'converged',stopped, ...
     'anchorWeight',eta,'gapBound',gap,'relativeGapBound',relGap, ...
     'edgeCount',m,'edgeMultiplicity',sum(mult),'edges',edges,'multiplicity',mult, ...
     'gamma',gamma,'power',r,'rowNorms',rows,'edgeNorms',links);
+if o.coarseIter>0
+    [proposal,work]=msn_coarse(X,y,edges,mult,rowCost,gamma*o.mu,o);
+    work.unrestrictedObjective=trace(it+1);
+    work.unrestrictedStable=stable;
+    work.candidateObjective=NaN;
+    if ~isempty(proposal)
+        % Independent acceptance test on the full sample graph.
+        trialLinks=edge_norms(proposal*B);
+        [value,~,trialRows]=evaluate(proposal,trialLinks);
+        work.candidateObjective=value;
+        if isfinite(value) && value<trace(it+1)
+            W=proposal;
+            info.edgeNorms=trialLinks;
+            info.rowNorms=trialRows;
+            info.objective(end+1)=value;
+            info.relativeChange=(trace(it+1)-value)/max(abs(trace(it+1)),eps);
+            % Stability of the previous point cannot certify a new point.
+            info.converged=false;
+            info.objectiveStable=false;
+            work.accepted=true;
+        end
+    end
+    info.coarse=work;
+end
     function dual=start_dual(diff,mag,cost)
         % A support point of the dual ball when the edge is nonzero.
         mag(mag==0)=1;

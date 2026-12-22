@@ -4,7 +4,7 @@ o=struct('task','regression','k',2,'p',2,'lambda1',1e-3,'lambda2',1e-3, ...
     'maxIter',500,'minIter',5,'tol',1e-4,'epsilon',1e-6,'reweightEvery',10, ...
     'ridge',1,'start','ridge','edges',[],'map','linear','maxFeatures',Inf, ...
     'localSize',48,'bandwidth',1,'weberTol',1e-6,'weberIter',100,'partitions',1,'anchor',0,'gapTol',1e-4,'support',[], ...
-    'fixedAlpha','none','sparseTheta',false,'accelerate',false);
+    'fixedAlpha','none','sparseTheta',false,'accelerate',false,'coarseIter',0);
 if ~isstruct(opts) || ~isscalar(opts), error('MSN:Option','Options must be one struct.'); end
 names=fieldnames(opts);
 for i=1:numel(names)
@@ -30,6 +30,11 @@ validateattributes(o.anchor,{'numeric'},{'real','finite','scalar','nonnegative'}
 validateattributes(o.gapTol,{'numeric'},{'real','finite','scalar','nonnegative'});
 if o.anchor>0 && ~(o.k==2 && o.p==2)
     error('MSN:Anchor','The anchored objective requires MSN22.');
+end
+validateattributes(o.coarseIter,{'numeric'},{'real','finite','scalar','nonnegative','integer'});
+if o.coarseIter>0 && ~(o.k==1 && o.p==1 && strcmp(o.task,'regression') && ...
+        o.partitions==1 && o.mu>0)
+    error('MSN:Coarse','Use graph regression with k=p=1, mu>0 and a single partition.');
 end
 o.fixedAlpha=validatestring(o.fixedAlpha,{'none','edges','rows','both'});
 if ~strcmp(o.fixedAlpha,'none') && (o.anchor~=0 || o.k~=2 || o.p~=2)
