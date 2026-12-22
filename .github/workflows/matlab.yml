@@ -59,6 +59,12 @@ jobs:
             b=msn_balance(41001:41030,design{1},['balance-' design{1} '.csv']);
             fprintf(['MSN_BALANCE,' design{1} repmat(',%.13g',1,size(b,2)) '\n'],b');
             end;
+            for design={'masked','noisy','near','opposite'},
+            s=msn_sparse_study(49001:49030,design{1},['sparse-' design{1} '.csv']);
+            fprintf(['MSN_SPARSE,' design{1} repmat(',%.13g',1,size(s,2)) '\n'],s');
+            end;
+            f=msn_full_width('data','full-width.csv');
+            fprintf(['MSN_WIDTH' repmat(',%.13g',1,size(f,2)) '\n'],f');
             msn_controls('data','colon',1,'colon-controls.csv');
             disp('MSN_PROFILE classic');
             run_msn('data','logs','split');
@@ -82,6 +88,8 @@ jobs:
             mechanism.csv
             graph-*.csv
             balance-*.csv
+            sparse-*.csv
+            full-width.csv
             colon-controls.csv
             results-compact/*.csv
             results-compact-patients/*.csv
