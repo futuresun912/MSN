@@ -1,11 +1,13 @@
-function [pred,score,local]=msn_predict(model,X)
+function [pred,score,local]=msn_predict(model,X,cache)
 %MSN_PREDICT Equal-weight K-neighbor Weber inference (paper Section 4.3).
 % score is the raw margin or regression output. The optional third output
 % holds local coefficients in selected feature order, with bias if used.
+% The optional lookup cache belongs to one invocation of msn_select.
+if nargin<3, cache=[]; end
 validateattributes(X,{'numeric','logical'},{'real','finite','2d'});
 Z=msn_transform(X,model.transform);
 o=model.options;
-id=msn_neighbors(model.training,Z,o.neighbors,false);
+id=msn_neighbors(model.training,Z,o.neighbors,false,cache);
 T=full(model.Theta(model.transform.columns,:));
 if o.intercept
     T=[T;model.bias'];

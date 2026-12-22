@@ -1,9 +1,12 @@
-function [model,initial]=msn_fit(X,y,opts)
+function [model,initial]=msn_fit(X,y,opts,cache)
 %MSN_FIT Multi-level sparse network lasso on N rows and D features.
 % model = msn_fit(X,y,struct('task','classification')) for binary outcomes.
 % Default task is regression. All preprocessing is fitted on X and y only.
 % See README.md for the penalty, scaling and optional feature maps.
+% Optional cache is a fresh containers.Map used only within one grid search.
+% It holds transformed rows and neighbor lists and is never saved in model.
 if nargin<3, opts=struct(); end
+if nargin<4, cache=[]; end
 o=msn_options(opts);
 validateattributes(X,{'numeric','logical'},{'2d','nonempty','real','finite'});
 [n,d]=size(X);
@@ -37,9 +40,9 @@ if o.partitions>1
     [W,info,globalW]=msn_partition(Z,y,o);
 else
     if nargout>1
-        [W,info,init]=msn_component(Z,y,o);
+        [W,info,init]=msn_component(Z,y,o,cache);
     else
-        [W,info]=msn_component(Z,y,o);
+        [W,info]=msn_component(Z,y,o,cache);
     end
     globalW=zeros(size(W,1),1);
 end
