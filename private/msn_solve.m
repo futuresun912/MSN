@@ -27,6 +27,29 @@ if fixedRows, rowCost=o.lambda2*(1-o.mu); end
 if o.coarseIter>0 && (n>512 || d>128 || m==0)
     error('MSN:Coarse','Use a nonempty graph with at most 512 vertices and 128 retained rows including bias.');
 end
+if o.consensus
+    [joint,checkJoint]=msn_consensus(X,y,B,edgeCost,rowCost,o);
+    if ~isempty(joint)
+        % A feasible dual lower bound certifies this primal candidate on
+        % the full graph. Never replace a strictly better initial iterate.
+        eta=0;
+        classification=strcmp(o.task,'classification');
+        old=evaluate(W,edge_norms(W*B));
+        links=zeros(1,m);
+        [value,~,rows]=evaluate(joint,links);
+        if value<=old
+            W=joint;
+            checkJoint.accepted=true;
+            change=(old-value)/max(old,eps);
+            info=struct('objective',[old;value],'iterations',1,'converged',true, ...
+                'relativeChange',change,'objectiveStable',false,'anchorWeight',0, ...
+                'gapBound',checkJoint.gap,'relativeGapBound',checkJoint.relativeGap, ...
+                'edgeCount',m,'edgeMultiplicity',sum(mult),'edges',edges,'multiplicity',mult, ...
+                'gamma',gamma,'power',r,'rowNorms',rows,'edgeNorms',links,'consensus',checkJoint);
+            return
+        end
+    end
+end
 % Diagonal dual steps avoid slowing every edge down for a single hub.
 % sum_e sigma_e ||v_i-v_j||^2 <= 2 max_i sum_{e~i} sigma_e ||v||^2
 % Initially this is bounded by .45/tau ||v||^2 with tau*L <= 1.
@@ -160,6 +183,7 @@ info=struct('objective',trace(1:it+1),'iterations',it,'converged',stopped, ...
     'anchorWeight',eta,'gapBound',gap,'relativeGapBound',relGap, ...
     'edgeCount',m,'edgeMultiplicity',sum(mult),'edges',edges,'multiplicity',mult, ...
     'gamma',gamma,'power',r,'rowNorms',rows,'edgeNorms',links);
+if o.consensus, info.consensus=checkJoint; end
 if o.coarseIter>0
     [proposal,work]=msn_coarse(X,y,edges,mult,rowCost,gamma*o.mu,o);
     work.unrestrictedObjective=trace(it+1);

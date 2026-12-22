@@ -16,15 +16,33 @@ count=diff(cuts);
 h=numel(count);
 W=[];
 work=struct('graphSteps',steps,'blocks',h,'iterations',0,'accepted',false,'bestStep',0,'droppedRows',0, ...
-    'faceSearch',false,'faceSteps',0,'rankSkips',0);
+    'joint',false,'faceSearch',false,'faceSteps',0,'rankSkips',0);
 if h==n, return; end
 id=zeros(1,n);
 for c=1:h, id(perm(cuts(c):cuts(c+1)-1))=c; end
 M=sparse(id(edges(:,1)),id(edges(:,2)),mult,h,h);
 [i,j,v]=find(triu(M+M',1));
 cost=edgeCost*reshape(v,1,[]);
+% The design acts on vec(U), U with d rows and one column per block.
+% G has h diagonal blocks. Its one-norm bounds the loss curvature.
+row=repmat(1:n,d,1);
+col=(1:d)'+d*(id-1);
+Z=sparse(row(:),col(:),X(:),n,d*h);
+if ismember(o.coarseSearch,{'shared','independent'}) && h<=5 && d*h<=128 && n>3
+    [P,path]=msn_pursuit(Z,y,count,i,j,cost,rowCost,o);
+    work.pursuit=path;
+    if ~isempty(P)
+        W=P(:,id);
+        work.bestStep=path.selected;
+        work.iterations=numel(path.aicc);
+        return
+    end
+end
 % Cache the neighbor sets and their indices once per connected sweep.
-if ~isempty(i)
+work.joint=strcmp(o.coarseSearch,'joint') && ~isempty(i) && h<=4;
+if work.joint
+    prox=msn_cut_prox(h,i,j);
+elseif ~isempty(i)
     incident=cell(1,h);
     neighbor=cell(1,h);
     for c=1:h
@@ -34,11 +52,6 @@ if ~isempty(i)
     end
     zero=zeros(d,1); one=ones(d,1); offset=(1:d)'-d;
 end
-% The design acts on vec(U), U with d rows and one column per block.
-% G has h diagonal blocks. Its one-norm bounds the loss curvature.
-row=repmat(1:n,d,1);
-col=(1:d)'+d*(id-1);
-Z=sparse(row(:),col(:),X(:),n,d*h);
 G=(Z'*Z)/n;
 z=full(Z'*y')/n;
 % The optional active-face search assumes the contracted graph has no
@@ -90,6 +103,9 @@ for it=1:o.coarseIter
                 work.rankSkips=work.rankSkips+1;
             end
         end
+    elseif work.joint
+        link=.5*cost./sqrt(sum(abs(V(:,i)-V(:,j)),1)+o.epsilon);
+        P=prox(L,step*weight.*count,step*link);
     else
         % One block sweep on the local weighted absolute-value problem.
         link=.5*cost./sqrt(sum(abs(V(:,i)-V(:,j)),1)+o.epsilon);
