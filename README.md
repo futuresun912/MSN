@@ -53,6 +53,19 @@ When training links may be wrong, try `coarseGraph='diffusion'` with a positive 
 
 For explicit local zeros and same-feature sharing, compare `coarseSearch='independent'` and `coarseSearch='shared'`. Use `coarseSearch='joint'` to test the original penalty on a connected block graph without searching for additional equalities. See [local sparsity and false-sharing controls](benchmarks/sparsity.md) for the assumptions, diagnostics and examples.
 
+### Local feature limits and sharing
+
+For regression with a strict limit of three slopes per local model, try the following with training data `X,y`, validation data `V,v` and unseen inputs `T`.
+
+~~~matlab
+o = struct('anchor',.1,'start','local','localBudget',3);
+c = msn_calibrate(msn_fit(X,y,o),V,v,'adaptive');
+[pred,~,W] = msn_predict(c,T);
+assert(all(sum(W(1:end-1,:)~=0,1)<=3))
+~~~
+
+The limit applies to training and prediction slopes. Neighbor lookup still uses all globally retained features. For a validation choice that can fall back to a dense fit, add the benchmarks folder and call `[m,sel]=msn_local_select(X,y,V,v)`. For small MSN11 graphs, `coarseSearch='feature'` checks each same-feature contrast before sharing across blocks. These are optional extensions. See [local budgets and sharing](benchmarks/local.md) for the assumptions, certificate and matched comparisons.
+
 ## Choosing a solver
 
 Two opt-in extensions separate training from prediction. On small MSN11 regression graphs, `coarseSearch='adaptive'` uses training uncertainty to adjust the tolerance for sharing one feature across blocks. For regression, `[c,q]=msn_calibrate(m,V,v,'adaptive')` compares local and pooled predictions using the validation RMSE plus MAE. Use `msn_predict(c,T)` on held-out inputs. This can change how nearby models contribute without changing the fitted coefficients. See [adaptive sharing and inference](benchmarks/adaptive.md) for controls, limitations and reproduction.

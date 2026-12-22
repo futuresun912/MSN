@@ -31,6 +31,15 @@ if custom
 elseif ~allRows && weight>0
     id=msn_neighbors(model.training,Z,k,false,cache);
 end
+% A common query support keeps interpolation and validation shrinkage
+% sparse. The anchor is a training location, never the query itself.
+limited=isfield(model,'info') && isfield(model.info,'localSupport') && ~isempty(Z);
+if limited
+    if weight==0 || (allRows && ~custom)
+        id=msn_neighbors(model.training,Z,1,false,cache);
+    end
+    [Z,fixed,anchor]=msn_local_inputs(model,Z,id);
+end
 T=full(model.Theta(model.transform.columns,:));
 if o.intercept
     T=[T;model.bias'];
@@ -45,11 +54,14 @@ if weight<1
     if weight==0
         score=pooled;
         pred=score;
-        if nargout>2, local=repmat(center,1,size(Z,1)); end
+        if nargout>2
+            local=repmat(center,1,size(Z,1));
+            if limited, local=restrict(local,fixed,anchor); end
+        end
         return
     end
 end
-if nargout>2, local=zeros(size(T,1),size(Z,1)); end
+if nargout>2 && ~custom && ~allRows, local=zeros(size(T,1),size(Z,1)); end
 fold=false;
 if ~custom && ~allRows && k>=3 && size(Z,1)>=8 && isempty(model.classes) && numel(T)<=2^21
     % A prefix of 17 distinct sites rules out the compressed path.
@@ -98,11 +110,20 @@ if weight<1
     score=weight*score+(1-weight)*pooled;
     if nargout>2, local=weight*local+(1-weight)*center; end
 end
+if limited && nargout>2, local=restrict(local,fixed,anchor); end
 if isempty(model.classes)
     pred=score;
 else
     pred=reshape(model.classes(1+(score>=0)),[],1);
 end
+end
+
+function W=restrict(W,fixed,anchor)
+% Fold discarded slopes into the intercept at the nearest training row.
+slopes=W(1:end-1,:);
+W(end,:)=W(end,:)+sum((slopes.*fixed').*anchor',1);
+slopes(fixed')=0;
+W(1:end-1,:)=slopes;
 end
 
 function w=median_point(A,tol,limit)
@@ -134,11 +155,18 @@ function W=weber_batch(T,id,o)
 [m,k]=size(id);
 G=zeros(k,k,m);
 q=zeros(k,m);
-for j=1:m
-    A=T(:,id(j,:));
-    A=A-sum(A,2)/k;
-    G(:,:,j)=A'*A;
-    q(:,j)=sum(A.^2,1)';
+% Center a bounded block of neighborhoods once. Keep the original
+% dot products so roundoff cannot affect a coincident-site decision.
+span=max(1,floor(2^18/(k*size(T,1))));
+for first=1:span:m
+    cols=first:min(m,first+span-1);
+    H=reshape(T(:,id(cols,:)'),size(T,1),k,[]);
+    H=H-sum(H,2)./k;
+    q(:,cols)=reshape(sum(H.^2,1),k,[]);
+    for j=1:numel(cols)
+        A=H(:,:,j);
+        G(:,:,cols(j))=A'*A;
+    end
 end
 scale=max(q,[],1);
 w=ones(k,m)/k;

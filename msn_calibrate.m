@@ -21,13 +21,9 @@ if strcmp(mode,'adaptive')
     cache=containers.Map('KeyType','char','ValueType','any');
 end
 local=msn_predict(model,V,cache);
-% Evaluate the other endpoint through the same prediction API. This also
-% handles feature screening, the intercept and any global residual term.
 out=model;
-out.calibration=struct('localWeight',0);
-center=msn_predict(out,V);
 if strcmp(mode,'adaptive')
-    [report,mixed]=msn_calibration_candidates(model,V,y,local,center,cache);
+    [report,mixed,center]=msn_calibration_candidates(model,V,y,local,cache);
     report.validationCount=numel(y);
     report.localMSE=mean((local-y).^2);
     report.localMAE=mean(abs(local-y));
@@ -41,6 +37,10 @@ if strcmp(mode,'adaptive')
     out.calibration=report;
     return
 end
+% Evaluate the other endpoint through the same prediction API. This also
+% handles feature screening, the intercept and any global residual term.
+out.calibration=struct('localWeight',0);
+center=msn_predict(out,V);
 direction=local-center;
 scale=max(abs(direction));
 if scale==0

@@ -3,6 +3,8 @@ function [model,initial]=msn_fit(X,y,opts,cache)
 % model = msn_fit(X,y,struct('task','classification')) for binary outcomes.
 % Default task is regression. All preprocessing is fitted on X and y only.
 % See README.md for the penalty, scaling and optional feature maps.
+% For single-partition anchored regression with bias, localBudget caps
+% nonzero slopes per model. See benchmarks/local.md for its scope.
 % For MSN11 regression, lambdaGrid supplies equal lambda1/lambda2 values.
 % Selection uses a training-only approximate AICc. See model.info.path.
 % Optional cache is a fresh containers.Map used only within one grid search.
@@ -53,7 +55,10 @@ if isfield(info,'path')
     o.lambda2=o.lambda1;
 end
 model=assemble(W,info);
-if nargout>1, initial=assemble(init,struct('iterations',0)); end
+if nargout>1
+    initial=assemble(init,struct('iterations',0));
+    if isfield(info,'localSupport'), initial.info.localSupport=info.localSupport; end
+end
     function m=assemble(W,info)
         if o.sparseTheta
             % Preserve the original width without a dense zero-padded array.
