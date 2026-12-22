@@ -8,7 +8,7 @@ if size(X,2)~=t.width, error('MSN:Width','Feature counts must agree.'); end
 X=double(X);
 text=any(strcmp(t.map,{'tfidf','binary','logcount'}));
 if text
-    if any(nonzeros(X)<0), error('MSN:Counts','Text transforms require nonnegative inputs.'); end
+    if any(nonzeros(X(:,t.columns))<0), error('MSN:Counts','Text transforms require nonnegative inputs.'); end
     if fit
         df=full(sum(X>0,1));
         t.weight=log((1+size(X,1))./(df+1))+1;
@@ -20,9 +20,14 @@ if text
             t.columns=sort(idx(1:o.maxFeatures));
         end
     end
+    % Keep only weights used by the fitted map. Also support previously
+    % saved models, whose weight vector spanned all input columns.
+    if fit || numel(t.weight)~=numel(t.columns)
+        t.weight=t.weight(t.columns);
+    end
     Z=X(:,t.columns);
     if strcmp(t.map,'binary'), Z=double(Z>0); else, Z=log1p(full(Z)); end
-    Z=full(Z).*t.weight(t.columns);
+    Z=full(Z).*t.weight;
     Z=4*Z./max(sqrt(sum(Z.^2,2)),eps);
 else
     if fit && o.maxFeatures<size(X,2)

@@ -20,18 +20,49 @@ edgeCost=gamma*o.mu*mult;
 rowCost=gamma*(1-o.mu);
 % Diagonal dual steps avoid slowing every edge down for a single hub.
 % sum_e sigma_e ||v_i-v_j||^2 <= 2 max_i sum_{e~i} sigma_e ||v||^2
-% <= .45/tau ||v||^2. The gradient step also satisfies tau*L <= 1.
+% Initially this is bounded by .45/tau ||v||^2 with tau*L <= 1.
 L=max(full(sum(X.^2,1)))/n;
 classification=strcmp(o.task,'classification');
 if classification, L=L/4; end
 tau=1/max(L,1e-10);
+% Positive anchor adds (eta/2)*||W-W0||_F^2 to the objective.
+% o.anchor is dimensionless and measured against the loss curvature bound.
+eta=o.anchor/tau;
+if eta>0, W0=W; end
 degree=full(sum(abs(B),2));
-sigma=.225./(tau*reshape(max(degree(edges(:,1)),degree(edges(:,2))),1,[]));
+edgeDegree=reshape(max(degree(edges(:,1)),degree(edges(:,2))),1,[]);
+sigma=.225./(tau*edgeDegree);
+Bt=B';
+% Work on whole edges, never splitting the coefficient vector that defines
+% a dual ball. A block contains up to two MiB of doubles for most inputs.
+span=max(1,floor(2^18/d));
+blocks=ceil(m/span);
 U=zeros(d,m);
 trace=zeros(o.maxIter+1,1);
-F=W*B;
-[trace(1),res,rows,links]=evaluate(W,F);
+if blocks<=1
+    F=W*B;
+    links=edge_norms(F);
+    if eta>0, U=start_dual(F,links,edgeCost); end
+else
+    % Keep one dual array. Regenerate previous differences per block from W
+    % to avoid storing a second d-by-m array between iterations.
+    groups=cell(1,blocks);
+    links=zeros(1,m);
+    for b=1:blocks
+        idx=(b-1)*span+1:min(m,b*span);
+        groups{b}=B(:,idx);
+        F=W*groups{b};
+        links(idx)=edge_norms(F);
+        if eta>0, U(:,idx)=start_dual(F,links(idx),edgeCost(idx)); end
+    end
+end
+[trace(1),res,rows]=evaluate(W,links);
 change=Inf;
+gap=NaN;
+relGap=NaN;
+step=tau/(1+o.anchor);
+factor=o.anchor;
+theta=1;
 stopped=false;
 for it=1:o.maxIter
     % For r<1, linearize the concave outer power with a finite slope at zero.
@@ -39,39 +70,110 @@ for it=1:o.maxIter
         rowWeight=rowCost*r*(rows+o.epsilon).^(r-1);
         bound=edgeCost.*(r*(links+o.epsilon).^(r-1));
     end
-    V=W-tau*(X.*res+U*B');
+    V=W-tau*(X.*res+U*Bt);
+    if eta>0
+        V=(V+factor*W0)/(1+factor);
+        if o.accelerate && it>20
+            % Let the primal settle first, then increase the dual step to
+            % close the remaining fusion slack. The bound is checked at
+            % the actual iterate, independently of this step schedule.
+            step=tau/(1+factor);
+            theta=1/sqrt(1+2*factor);
+            tau=tau*theta;
+            factor=eta*tau;
+            sigma=(.45-.225*tau*L)./(tau*edgeDegree);
+        end
+    end
     if rowCost>0
         T=V(1:features,:);
         if o.p==2
-            V(1:features,:)=T.*max(0,1-tau*rowWeight./max(sqrt(sum(T.^2,2)),realmin));
+            V(1:features,:)=T.*max(0,1-step*rowWeight./max(sqrt(sum(T.^2,2)),realmin));
         else
-            V(1:features,:)=sign(T).*max(0,abs(T)-tau*rowWeight);
+            V(1:features,:)=sign(T).*max(0,abs(T)-step*rowWeight);
         end
     end
-    G=V*B;
-    if m
-        U=U+sigma.*(2*G-F);
-        if o.p==2
-            U=U.*min(1,bound./max(sqrt(sum(U.^2,1)),realmin));
-        else
-            U=max(-bound,min(bound,U));
+    if blocks<=1
+        G=V*B;
+        if m
+            if theta==1
+                U=project(U+sigma.*(2*G-F),bound);
+            else
+                U=project(U+sigma.*((1+theta)*G-theta*F),bound);
+            end
+        end
+        links=edge_norms(G);
+        F=G;
+    else
+        for b=1:blocks
+            idx=(b-1)*span+1:min(m,b*span);
+            G=V*groups{b};
+            if theta==1
+                Z=U(:,idx)+sigma(idx).*(2*G-W*groups{b});
+            else
+                Z=U(:,idx)+sigma(idx).*((1+theta)*G-theta*(W*groups{b}));
+            end
+            U(:,idx)=project(Z,bound(idx));
+            links(idx)=edge_norms(G);
         end
     end
-    [trace(it+1),res,rows,links]=evaluate(V,G);
+    [trace(it+1),res,rows]=evaluate(V,links);
     if ~isfinite(trace(it+1)), error('MSN:Numerics','Nonfinite objective. Check data scale.'); end
     change=abs(trace(it+1)-trace(it))/max(abs(trace(it)),eps);
     W=V;
-    F=G;
-    if it>=max(2,o.minIter) && change<o.tol && ...
-            all(abs(diff(trace(it-1:it+1)))<=o.tol*max(abs(trace(it-1:it)),eps))
-        stopped=true;
-        break
+    stable=it>=max(2,o.minIter) && change<o.tol && ...
+        all(abs(diff(trace(it-1:it+1)))<=o.tol*max(abs(trace(it-1:it)),eps));
+    if eta>0
+        % Check periodically once stable, and always at the final iterate.
+        check=it==o.maxIter || (stable && (it<=10 || mod(it,5)==0));
+        if check
+            gap=certificate(W,res,links,rows);
+            relGap=gap/max(trace(it+1),eps);
+        end
+        stopped=stable && check && relGap<=o.gapTol;
+    else
+        stopped=stable;
     end
+    if stopped, break; end
 end
 info=struct('objective',trace(1:it+1),'iterations',it,'converged',stopped, ...
-    'relativeChange',change,'edgeCount',m,'edgeMultiplicity',sum(mult), ...
+    'relativeChange',change,'objectiveStable',stable, ...
+    'anchorWeight',eta,'gapBound',gap,'relativeGapBound',relGap, ...
+    'edgeCount',m,'edgeMultiplicity',sum(mult), ...
     'gamma',gamma,'power',r,'rowNorms',rows,'edgeNorms',links);
-    function [objective,residual,row,edge]=evaluate(A,D)
+    function dual=start_dual(diff,mag,cost)
+        % A support point of the dual ball when the edge is nonzero.
+        mag(mag==0)=1;
+        dual=(diff./mag).*cost;
+    end
+    function boundValue=certificate(A,grad,edge,row)
+        % Linearize the loss, retaining the anchor quadratic exactly.
+        % Use the current feasible edge dual and choose the row dual that
+        % maximizes this lower bound. The remaining quadratic has Hessian
+        % eta*I, hence its minimum is available without another solve.
+        edgeGrad=U*Bt;
+        R=X.*grad+edgeGrad+eta*(A-W0);
+        Q=eta*A(1:features,:)-R(1:features,:);
+        Q=Q.*min(1,rowCost./max(sqrt(sum(Q.^2,2)),realmin));
+        R(1:features,:)=R(1:features,:)+Q;
+        edgeSlack=max(0,sum(edgeCost.*edge)-sum(sum(edgeGrad.*A)));
+        rowSlack=sum(max(0,rowCost*row-sum(Q.*A(1:features,:),2)));
+        boundValue=edgeSlack+rowSlack+sum(R(:).^2)/(2*eta);
+    end
+    function out=project(P,limit)
+        if o.p==2
+            out=P.*min(1,limit./max(sqrt(sum(P.^2,1)),realmin));
+        else
+            out=max(-limit,min(limit,P));
+        end
+    end
+    function normPerEdge=edge_norms(D)
+        if o.p==2
+            normPerEdge=sqrt(sum(D.^2,1));
+        else
+            normPerEdge=sum(abs(D),1);
+        end
+    end
+    function [objective,residual,row]=evaluate(A,edge)
         z=sum(X.*A,1);
         if classification
             loss=mean(max(z,0)-y.*z+log1p(exp(-abs(z))));
@@ -80,12 +182,11 @@ info=struct('objective',trace(1:it+1),'iterations',it,'converged',stopped, ...
             loss=.5*mean((z-y).^2);
             residual=(z-y)/n;
         end
+        if eta>0, loss=loss+.5*eta*sum((A(:)-W0(:)).^2); end
         if o.p==2
             row=sqrt(sum(A(1:features,:).^2,2));
-            edge=sqrt(sum(D.^2,1));
         else
             row=sum(abs(A(1:features,:)),2);
-            edge=sum(abs(D),1);
         end
         if r==1
             objective=loss+rowCost*sum(row)+sum(edgeCost.*edge);
