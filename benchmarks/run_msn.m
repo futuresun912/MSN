@@ -14,12 +14,16 @@ for j=1:numel(names)
     name=names{j};
     dest=fullfile(logDir,[plan '-' name '.log']);
     if isfile(dest), error('MSN:Exists','Choose a new log directory.'); end
-    [rows,bounds]=benchmark_msn(dataDir,name,plan,1:5,profile);
+    [rows,bounds,blend]=benchmark_msn(dataDir,name,plan,1:5,profile);
     assert(size(rows,1)==5 && size(rows,2)==18);
     f=fopen(dest,'w');
     assert(f>=0,'Unable to create log.');
     cleanup=onCleanup(@()fclose(f));
     for i=1:size(rows,1)
+        if ~isempty(blend)
+            fprintf(f,'MSN_MIX,%s,%s',plan,name);
+            fprintf(f,',%.17g',blend(i,:)); fprintf(f,'\n');
+        end
         if isfinite(bounds(i,1))
             fprintf(f,'MSN_BOUND,%s,%s,%.0f',plan,name,rows(i,1));
             fprintf(f,',%.17g',bounds(i,:));
