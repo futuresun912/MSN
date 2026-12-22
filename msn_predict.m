@@ -6,7 +6,7 @@ validateattributes(X,{'numeric','logical'},{'real','finite','2d'});
 Z=msn_transform(X,model.transform);
 o=model.options;
 id=msn_neighbors(model.training,Z,o.neighbors,false);
-T=model.Theta(model.transform.columns,:);
+T=full(model.Theta(model.transform.columns,:));
 if o.intercept
     T=[T;model.bias'];
     Z=[Z,ones(size(Z,1),1)];
@@ -69,29 +69,40 @@ G=zeros(k,k,m);
 q=zeros(k,m);
 for j=1:m
     A=T(:,id(j,:));
-    A=A-mean(A,2);
+    A=A-sum(A,2)/k;
     G(:,:,j)=A'*A;
     q(:,j)=sum(A.^2,1)';
 end
 scale=max(q,[],1);
 w=ones(k,m)/k;
-done=scale==0;
 special=false(1,m);
+active=1:m;
+done=scale==0;
 for it=1:o.weberIter
     if all(done), break; end
-    b=reshape(sum(G.*reshape(w,1,k,m),2),k,m);
-    dist=q-2*b+sum(w.*b,1);
+    % Compact periodically so a few slow queries do not keep the entire
+    % batch alive. Each remaining page has the same arithmetic as before.
+    if 2*nnz(done)>=numel(active)
+        active=active(~done);
+        G=G(:,:,~done);
+        q=q(:,~done);
+        scale=scale(~done);
+        done=false(1,numel(active));
+    end
+    v=w(:,active);
+    b=reshape(sum(G.*reshape(v,1,k,[]),2),k,[]);
+    dist=q-2*b+sum(v.*b,1);
     hit=any(dist<=64*eps*scale,1) & ~done;
-    special=special | hit;
+    special(active(hit))=true;
     done=done | hit;
     dist(:,done)=1;
     u=1./sqrt(dist);
     u=u./sum(u,1);
-    u(:,done)=w(:,done);
-    delta=u-w;
-    norm2=sum(delta.*reshape(sum(G.*reshape(delta,1,k,m),2),k,m),1);
+    u(:,done)=v(:,done);
+    delta=u-v;
+    norm2=sum(delta.*reshape(sum(G.*reshape(delta,1,k,[]),2),k,[]),1);
     done=done | (norm2<=o.weberTol^2*scale);
-    w=u;
+    w(:,active)=u;
 end
 W=zeros(size(T,1),m);
 for j=1:m

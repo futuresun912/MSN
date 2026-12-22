@@ -31,6 +31,22 @@ Supply observations in rows and a numeric target vector. Binary labels may be an
 - `partitions>1` enables training-only k-means, sequential local fits and a global ridge residual correction following Algorithm 1. Use an automatic graph. See `model.info.parts` for per-part diagnostics.
 - `MSN_Lasso(data,target,hp)` and `MSN_Lasso_boost(data,target,hp)` accept the common preprocessed train/validation fields from the original scripts. A final column of ones indicates a bias. Use `hp.num_cluster` for partitioning. Old inner-loop and initialization options do not map one-to-one. Disabling warmup starts at zero. The wrappers use the new optimizer and equal-weight prediction. EV uses the residual variance ratio.
 
+## Choosing a solver
+
+The default `classic` benchmark keeps the previous objective, candidate grid and iteration caps. It remains available for comparisons with [commit 40c7177](https://github.com/futuresun912/MSN/tree/40c7177d26024e31b8f254b082d40fa374d2a9d5). Large edge arrays now use blocks of whole edges, and nearest-neighbor search uses partial selection where possible. Weber inference stops processing finished queries in batches.
+
+For MSN22, a positive `anchor` adds a quadratic penalty on distance from the training-only initialization. Use this extension when a stable local fit near a useful initializer is desirable. The convex objective and its error bound apply to the selected training features and fixed graph. They say nothing about the optimality of the feature selection, validation search or test predictions.
+
+~~~matlab
+o = struct('anchor',0.1,'gapTol',1e-4,'maxIter',200);
+[m,warm] = msn_fit(X,y,o);
+disp([m.info.converged, m.info.relativeGapBound])
+~~~
+
+- With `anchor=0`, the original stopping rule is unchanged and gap fields are NaN. A positive value requires `k=p=2`. Check `model.info.objectiveStable` separately from `model.info.converged`, which also requires the gap test when anchoring is enabled.
+- Use `o.support=[1 3 5]` to restrict a fit to those input features. The initializer, preprocessing and graph are rebuilt in that subspace. Pass the original width to `msn_predict`. Excluded coordinates cannot affect the result. Set `o.sparseTheta=true` to store the coefficient matrix in sparse format when screening removes most columns.
+- See [the optimization bound and validation protocol](benchmarks/anchored.md). The two profiles use separate output directories. Each run reports both metrics from a single selected model.
+
 ## Optimization
 
 For MSN22 the training criterion is mean logistic loss or half mean squared error plus
@@ -64,7 +80,7 @@ python3 benchmarks/summarize.py --logs logs --out results
 
 Use a fresh log directory for each runtime. Pass `--plan split` when running only the primary panel. The [printed reference values](benchmarks/paper_targets.csv) are read only at reporting time. Positive gain means improvement for either direction. See the [synthetic protocol and results](benchmarks/synthetic.md) for the masked-graph study.
 
-### Enhanced MSN22 compared with Table 4
+### Classic profile compared with Table 4
 
 The following are five-split **reconstruction** means in Octave 9.4. Standard deviations are across splits. The published row indices and two scalar target choices could not be verified. We used motor UPDRS and the first joint torque. These comparisons describe numerical differences under the stated protocol. They do not establish significance or exact replication.
 
