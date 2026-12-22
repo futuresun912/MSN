@@ -13,6 +13,8 @@ test_msn_balance();
 test_msn_consensus();
 test_msn_cut();
 test_msn_pursuit();
+test_adaptive_sharing();
+test_msn_adaptive();
 test_msn_refit();
 test_msn_divide();
 assert(isequal(msn_metrics([0 1 0 1],[-1 0 0 1],'classification'),[.75 .875]));
