@@ -55,6 +55,8 @@ For explicit local zeros and same-feature sharing, compare `coarseSearch='indepe
 
 ## Choosing a solver
 
+Two opt-in extensions separate training from prediction. On small MSN11 regression graphs, `coarseSearch='adaptive'` uses training uncertainty to adjust the tolerance for sharing one feature across blocks. For regression, `[c,q]=msn_calibrate(m,V,v,'adaptive')` compares local and pooled predictions using the validation RMSE plus MAE. Use `msn_predict(c,T)` on held-out inputs. This can change how nearby models contribute without changing the fitted coefficients. See [adaptive sharing and inference](benchmarks/adaptive.md) for controls, limitations and reproduction.
+
 For full-width unanchored MSN22 on a small connected graph, `consensus=true` tests whether all sample models can coincide. A feasible dual lower bound must certify the candidate before it can replace the ordinary solve. The [full-width Colon experiment](benchmarks/consensus.md) separates global sparsity from local structure and measures both objective and predictive accuracy.
 
 The default `classic` benchmark keeps the previous objective, candidate grid and iteration caps. It remains available for comparisons with [commit 40c7177](https://github.com/futuresun912/MSN/tree/40c7177d26024e31b8f254b082d40fa374d2a9d5). Large edge arrays now use blocks of whole edges, and nearest-neighbor search uses partial selection where possible. Weber inference stops processing finished queries in batches.

@@ -2,7 +2,8 @@ function [pred,score,local]=msn_predict(model,X,cache)
 %MSN_PREDICT Equal-weight K-neighbor Weber inference (paper Section 4.3).
 % score is the raw margin or regression output. The optional third output
 % holds local coefficients in selected feature order, with bias if used.
-% For a calibrated regression model these outputs include validation shrinkage.
+% For calibrated regression these outputs include validation shrinkage
+% and the chosen interpolation rule. The default is unchanged.
 % The optional lookup cache belongs to one invocation of msn_select.
 if nargin<3, cache=[]; end
 validateattributes(X,{'numeric','logical'},{'real','finite','2d'});
@@ -19,7 +20,17 @@ if allRows
     limit=sqrt(realmax/size(Z,2))/3;
     allRows=max(abs(Z(:)))<limit && max(abs(model.training(:)))<limit;
 end
-if ~allRows && weight>0, id=msn_neighbors(model.training,Z,k,false,cache); end
+custom=weight>0 && isfield(model,'calibration') && ...
+    isfield(model.calibration,'predictor') && ...
+    any(strcmp(model.calibration.predictor,{'sites','distance'}));
+if custom
+    id=[]; dist=[];
+    if ~isfield(model.calibration,'gate')
+        [id,dist]=msn_query_distances(model.training,Z,k,cache);
+    end
+elseif ~allRows && weight>0
+    id=msn_neighbors(model.training,Z,k,false,cache);
+end
 T=full(model.Theta(model.transform.columns,:));
 if o.intercept
     T=[T;model.bias'];
@@ -40,14 +51,21 @@ if weight<1
 end
 if nargout>2, local=zeros(size(T,1),size(Z,1)); end
 fold=false;
-if ~allRows && k>=3 && size(Z,1)>=8 && isempty(model.classes) && numel(T)<=2^21
+if ~custom && ~allRows && k>=3 && size(Z,1)>=8 && isempty(model.classes) && numel(T)<=2^21
     % A prefix of 17 distinct sites rules out the compressed path.
     if n<=17 || size(unique(T(:,1:17)','rows'),1)<=16
         [S,~,group]=unique(T','rows');
         fold=size(S,1)<=16 && size(S,1)<n;
     end
 end
-if allRows
+if custom
+    if nargout>2
+        [part,local]=msn_interpolate(T,Z,model.calibration,id,dist);
+    else
+        part=msn_interpolate(T,Z,model.calibration,id,dist);
+    end
+    score=score+part;
+elseif allRows
     w=median_point(T,o.weberTol,o.weberIter);
     score=score+Z*w;
     if nargout>2, local=repmat(w,1,size(Z,1)); end
